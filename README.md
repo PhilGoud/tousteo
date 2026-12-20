@@ -1,7 +1,7 @@
 <img src="https://i.imgur.com/tEKCI1m.png" alt="Icône Toustéo" width="250" /> 
 # Toustéo
 
-Application web et PWA légère permettant de consulter en temps réel les prochains passages, calculer un itinéraire, suivre les véhicules en direct et consulter l'info-trafic du réseau **Toustéo** (Toulouse et sa région).
+Application web et PWA légère permettant de consulter en temps réel les prochains passages, calculer un itinéraire, suivre les véhicules en direct et consulter l'info-trafic du réseau **Toustéo** (Toulouse et sa région), avec prise en charge multimodale **TER Pastel+ / liO** (filtrage strict SNCF TER) et **cars régionaux liO**.
 
 ## Aperçu
 
@@ -16,12 +16,25 @@ Application web et PWA légère permettant de consulter en temps réel les proch
 ## Fonctionnalités
 
 - **Prochains passages en temps réel** : recherche d'arrêt par nom ou géolocalisation (avec regroupement des arrêts/quais à proximité et insertion directe dans l'itinéraire), filtrage interactif par ligne, indicateur d'arrivée imminente et affichage des retards avec tri réel.
-- **Calcul d'itinéraire** : recherche de trajets entre deux arrêts avec sélection rapide de l'arrêt de départ via la géolocalisation / modale des arrêts à proximité, horaires de départ/arrivée et détail des correspondances.
-- **Suivi des véhicules en direct** : timeline dynamique de la course pour les bus, trams (Citadis) et métros (via `metro_schedule`), avec position estimée, tolérance adaptée par mode et recentrage automatique.
-- **Info-Trafic** : filtrage par badges de lignes (automatique selon l'arrêt sélectionné) et bandeau défilant en mode panneau.
+- **Calcul d'itinéraire multimodal** : recherche de trajets entre deux arrêts (Tisséo, TER Pastel+, gares régionales liO et cars liO) avec sélection rapide de l'arrêt de départ via la géolocalisation / modale des arrêts à proximité, horaires de départ/arrivée et détail des correspondances.
+- **Filtrage strict TER** : exclusion des trains grandes lignes non-TER (TGV INOUI, OUIGO, Intercités) afin de ne conserver que les dessertes régionales TER et le périmètre Pastel+ / liO.
+- **Suivi des véhicules en direct** : timeline dynamique de la course pour les bus, trams (Citadis), métros (via `metro_schedule`), trains TER et cars liO, avec position estimée, tolérance adaptée par mode et recentrage automatique.
+- **Info-Trafic & Alertes communautaires** : filtrage par badges de lignes (automatique selon l'arrêt sélectionné), bandeau défilant en mode panneau et signalements/confirmations communautaires (`crowd_alerts`).
 - **Mode Panneau (`/display/<stop_id>`)** : affichage plein écran pensé pour les écrans dédiés, avec indication du quai et conservation des lignes filtrées dans l'URL.
 - **Partage & Retours (Gotify)** : partage rapide d'un arrêt ou d'une vue et envoi de retours/suggestions vers un serveur **Gotify** lorsqu'il est configuré.
-- **PWA** : installable sur mobile et desktop avec mise en cache des ressources statiques, gestion de version (`?v=...`) et rechargement propre lors des mises à jour du Service Worker.
+- **PWA** : installable sur mobile et desktop avec mise en cache des ressources statiques (Gzip + ETag/304), gestion de version (`?v=...`) et rechargement propre lors des mises à jour du Service Worker.
+
+## Architecture (v40)
+
+- `app.py` : point d'entrée Flask et orchestration des services.
+- `webserver.py` : couche HTTP, cache mémoire des assets, minification, ETag/304, Gzip, tag de version et intégration Gotify.
+- `data/sync.py` : orchestration globale des synchronisations, verrous/threads RT, préchauffages et endpoints asynchrones (`?async=1`, dont `/api/ter/sync`, `/api/tisseo/sync_rt`, `/api/lio/sync`, `/api/admin/refresh_static`).
+- `data/itinerary.py` : moteur d'itinéraires multimodal et pontage des pôles UIC/Tisséo.
+- `data/render_stop.py` : rendu des routes, horaires, tableaux de bord (`/api/stop_board`), en-têtes théoriques, `/display` et cache géo (`/api/stops_geo`).
+- `data/search.py` : indexation RAM et recherche unifiée (arrêts, rues BAN 31, gares SNCF/liO, cars liO).
+- `data/alerts.py` : alertes Tisséo GTFS-RT et alertes communautaires.
+- `data/debug.py` : diagnostic `/debug` et rapports Gotify anti-spam.
+- `data/tisseo.py`, `data/lio_ter.py`, `data/lio_cars.py` : connecteurs et traitements dédiés par source.
 
 ## Démarrage rapide
 
@@ -49,7 +62,7 @@ services:
       retries: 5
 
   tousteo:
-    image: philgoud/tousteo:latest
+    image: philgoud/tousteo:v40
     container_name: tousteo
     restart: unless-stopped
     depends_on:
@@ -111,7 +124,7 @@ docker run -d \
   -e GOTIFY_URL=https://gotify.exemple.fr \
   -e GOTIFY_TOKEN=votre_token_application_gotify \
   -v ./data:/app/data \
-  philgoud/tousteo:latest
+  philgoud/tousteo:v40
 ```
 
 ### Depuis les sources (build local)
@@ -124,25 +137,26 @@ docker compose up -d --build
 
 L'application est accessible par défaut sur le port `2016` (`http://localhost:2016`).
 
-## Synchronisation des données GTFS (`sync_gtfs.sh`)
+## Synchronisation unifiée et non bloquante (`sync_all.sh`)
 
-L'application s'appuie sur les données statiques GTFS du réseau Toustéo (arrêts, lignes, horaires théoriques et tracés) stockées dans `./data`, complétées en base PostgreSQL (notamment pour les grilles horaires métro).
+Le script unique `sync_all.sh` remplace les anciens scripts `sync_gtfs.sh`, `sync_ban_31.sh` et `sync_ter_pastel.sh`. Il est protégé par verrou non bloquant (`flock -n`), fonctionne en mémoire/PostgreSQL sans redémarrer le conteneur à chaque passe et supporte les options suivantes :
 
-Le script `sync_gtfs.sh` permet de maintenir ces données à jour automatiquement :
-1. **Détection des mises à jour** : interroge l'API Open Data de Toulouse Métropole et compare l'empreinte SHA-256 de la dernière archive `.zip` publiée avec celle enregistrée localement (`.gtfs_state/last_sha256`).
-2. **Extraction ciblée** : si l'archive a changé, extrait uniquement les fichiers nécessaires (`trips.txt`, `stop_times.txt`, `routes.txt`, `stops.txt`) dans `./data`.
-3. **Rechargement automatique** : redémarre le conteneur Docker `tousteo` uniquement lorsqu'une mise à jour a été appliquée.
+- `--rt-only` : rafraîchit uniquement les flux Temps Réel (Tisséo RT + liO TER RT).
+- `--all` : synchronise GTFS Tisséo (avec `calendar.txt` et `calendar_dates.txt`), rues BAN 31, liO TER et liO Cars.
+- `--lio` / `--ter` / `--lio-cars` / `--gtfs` / `--ban` : exécution ciblée.
+- `--bg` : détache immédiatement l'exécution en arrière-plan.
+- `--force` : force la réingestion même si les empreintes SHA-256 sont inchangées.
 
 ### Automatisation avec `cron`
 
-Pour planifier la synchronisation GTFS et la mise à jour de la BAN 31, la configuration est centralisée dans `/etc/cron.d/tousteo` (avec logs dédiés `sync_gtfs.log` et `sync_ban_31.log`) :
+Configuration centralisée dans `/etc/cron.d/tousteo` (journalisation dans `sync_all.log`, état dans `.sync_state/`) :
 
 ```cron
-0 */3 * * * root /DATA/stacks/tousteo/sync_gtfs.sh >> /DATA/stacks/tousteo/sync_gtfs.log 2>&1
-30 4 * * * root /DATA/stacks/tousteo/sync_ban_31.sh >> /DATA/stacks/tousteo/sync_ban_31.log 2>&1
+*/5 * * * * root /DATA/stacks/tousteo/sync_all.sh --rt-only --bg
+15 4 * * * root /DATA/stacks/tousteo/sync_all.sh --all --bg
 ```
 
-Assure-toi que les scripts sont exécutables (`chmod +x sync_gtfs.sh sync_ban_31.sh`).
+Assure-toi que le script est exécutable (`chmod +x sync_all.sh`).
 
 ## Mentions & Confidentialité
 
