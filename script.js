@@ -308,9 +308,9 @@ function renderStopBadges(routes, interactive = false) {
             const fg = r.route_text_color ? `#${r.route_text_color}` : '#ffffff';
             if (interactive) {
                 const safeLabel = label.replace(/'/g, "\\'");
-                return `<span class="badge filter-badge" style="--stagger-idx:${i}; background-color: ${bg}; color: ${fg};" data-route="${label}" onclick="toggleRouteFilter('${safeLabel}')" title="Filtrer la ligne ${label}">${label}</span>`;
+                return `<span class="badge filter-badge${terBadgeExtraClass(label)}" style="--stagger-idx:${i}; background-color: ${bg}; color: ${fg};" data-route="${label}" onclick="toggleRouteFilter('${safeLabel}')" title="Filtrer la ligne ${label}">${formatRouteBadgeContent(label, true)}</span>`;
             }
-            return `<span class="badge" style="--stagger-idx:${i}; background-color: ${bg}; color: ${fg};">${label}</span>`;
+            return `<span class="badge${terBadgeExtraClass(label)}" style="--stagger-idx:${i}; background-color: ${bg}; color: ${fg};">${formatRouteBadgeContent(label, true)}</span>`;
         }).join('') +
         `</span>`;
 }
@@ -328,9 +328,9 @@ function renderPresetFilterPills(stopId, linesParam) {
             const fg = `#${info.text_color}`;
             if (mode && mode !== 'all') {
                 const dirLabel = (info.dirs && info.dirs[mode]) ? info.dirs[mode] : mode;
-                pills.push(`<span class="badge" style="background-color: ${bg}; color: ${fg};">${route}<span class="badge-dir">${dirLabel}</span></span>`);
+                pills.push(`<span class="badge${terBadgeExtraClass(route)}" style="background-color: ${bg}; color: ${fg};">${formatRouteBadgeContent(route, true)}<span class="badge-dir">${dirLabel}</span></span>`);
             } else {
-                pills.push(`<span class="badge" style="background-color: ${bg}; color: ${fg};">${route}</span>`);
+                pills.push(`<span class="badge${terBadgeExtraClass(route)}" style="background-color: ${bg}; color: ${fg};">${formatRouteBadgeContent(route, true)}</span>`);
             }
         });
         return pills.join('');
@@ -341,7 +341,7 @@ function renderPresetFilterPills(stopId, linesParam) {
         return stopRoutesCache.map(r => {
             const bg = `#${r.route_color || 'e36c0a'}`;
             const fg = `#${r.route_text_color || 'ffffff'}`;
-            return `<span class="badge" style="background-color: ${bg}; color: ${fg};">${r.route_short_name}</span>`;
+            return `<span class="badge${terBadgeExtraClass(r.route_short_name)}" style="background-color: ${bg}; color: ${fg};">${formatRouteBadgeContent(r.route_short_name, true)}</span>`;
         }).join('');
     }
 
@@ -753,11 +753,17 @@ function applyRouteFilter(opts = {}) {
         const dirs = routeDirectionsMap.get(route) || [];
         const mode = selectedRouteFilters.get(route);
 
+        const routeVisual = formatRouteBadgeContent(route, true);
+        badge.classList.toggle('is-ter-route-badge', isTerRouteLabel(route));
         const nextBadgeHtml = (!mode || mode === 'all')
-            ? route
-            : `${route}<span class="badge-dir">${(dirs.find(d => d.dir_key === mode)?.label) || mode}</span>`;
+            ? routeVisual
+            : `${routeVisual}<span class="badge-dir">${(dirs.find(d => d.dir_key === mode)?.label) || mode}</span>`;
         if (mode && mode !== 'all') {
             if (badge.innerHTML !== nextBadgeHtml) badge.innerHTML = nextBadgeHtml;
+        } else if (isTerRouteLabel(route)) {
+            if (!badge.querySelector('.ter-route-logo-svg') || badge.querySelector('.badge-dir')) {
+                badge.innerHTML = routeVisual;
+            }
         } else if (badge.childElementCount > 0 || badge.textContent !== route) {
             badge.textContent = route;
         }
@@ -805,7 +811,7 @@ function applyRouteFilter(opts = {}) {
                 const filterMode = selectedRouteFilters.get(route);
                 let match = false;
 
-                if (activeQuaiId && cardStopId !== activeQuaiId) {
+                if (activeQuaiId && card.dataset.source !== 'sncf_ter' && cardStopId !== activeQuaiId) {
                     card.style.display = 'none';
                     return;
                 }
@@ -1012,7 +1018,10 @@ function computeWaitSubtitleFromTs(realTs, delaySec = 0, nowSec = (Date.now() / 
 function formatWaitSubtitle(s) {
     const realTs = getRealArrivalTimestamp(s);
     const delaySec = Number(s && s.delay) || 0;
-    return computeWaitSubtitleFromTs(realTs, delaySec, Date.now() / 1000);
+    const info = computeWaitSubtitleFromTs(realTs, delaySec, Date.now() / 1000);
+    const tn = String((s && s.train_number) || '').trim();
+    if (tn) info.text = `${info.text} • ${tn}`;
+    return info;
 }
 
 function formatTime(timestamp) {
@@ -1522,9 +1531,9 @@ function renderMissingLinesNextPassageHtml(stopId, visibleSchedules) {
             const delayedCls = m && m.delayed ? ' is-delayed' : '';
             const dirTxt = String((m && (m.dir || m.direction || m.headsign || m.last_stop_name)) || '').trim();
             const dirHtml = dirTxt ? ` <span class="next-theo-dir">- ${escapeHtml(dirTxt)}</span>` : '';
-            return `<tr><td class="next-theo-cell-badge"><span class="badge next-theo-badge" style="background-color:#${bg};color:#${fg};">${escapeHtml(m.route_name)}</span></td><td class="next-theo-cell-time${delayedCls}">${escapeHtml(m.time_hm)}${dirHtml}</td></tr>`;
+            return `<tr><td class="next-theo-cell-badge"><span class="badge next-theo-badge${terBadgeExtraClass(m.route_name)}" style="background-color:#${bg};color:#${fg};">${formatRouteBadgeContent(m.route_name, true)}</span>${renderTerPastelBadgeForItem(m)}</td><td class="next-theo-cell-time${delayedCls}">${escapeHtml(m.time_hm)}${dirHtml}</td></tr>`;
         }).join('');
-        return `<div class="next-theo-lines-box" aria-label="Prochains passages théoriques"><table class="next-theo-table" role="presentation"><tbody>${rowsHtml}</tbody></table></div>`;
+        return `<div class="next-theo-lines-box" aria-label="Prochains passages théoriques"><div class="next-theo-header">Prochains passages théoriques</div><table class="next-theo-table" role="presentation"><tbody>${rowsHtml}</tbody></table></div>`;
     }
     const theoList = getNextTheoreticalForStop(sid);
     if (!theoList.length) return '';
@@ -1617,7 +1626,7 @@ function renderMissingLinesNextPassageHtml(stopId, visibleSchedules) {
         const dirTxt = String((m && (m.dir || m.direction || m.headsign || m.last_stop_name)) || '').trim();
         const dirHtml = dirTxt ? ` <span class="next-theo-dir">- ${escapeHtml(dirTxt)}</span>` : '';
         return `<td class="next-theo-cell-badge">
-                <span class="badge next-theo-badge" style="background-color:#${bg};color:#${fg};">${escapeHtml(m.route_name)}</span>
+                <span class="badge next-theo-badge${terBadgeExtraClass(m.route_name)}" style="background-color:#${bg};color:#${fg};">${formatRouteBadgeContent(m.route_name, true)}</span>${renderTerPastelBadgeForItem(m)}
             </td>
             <td class="next-theo-cell-time${delayedCls}">${escapeHtml(m.time_hm)}${dirHtml}</td>`;
     };
@@ -1628,6 +1637,7 @@ function renderMissingLinesNextPassageHtml(stopId, visibleSchedules) {
     }
 
     return `<div class="next-theo-lines-box" aria-label="Prochains passages théoriques">
+        <div class="next-theo-header">Prochains passages théoriques</div>
         <table class="next-theo-table" role="presentation"><tbody>${rowsHtml}</tbody></table>
     </div>`;
 }
@@ -1664,7 +1674,8 @@ function computeScheduleItemPayload(s) {
         d: mins > 0 ? mins : 0,
         dest: s.last_stop_name || '',
         sub: waitInfo.text,
-        imm: !!waitInfo.imminent
+        imm: !!waitInfo.imminent,
+        pp: s.is_pastel_plus === true ? 1 : (s.is_pastel_plus === false ? 0 : (s.fare_zone || ''))
     });
 }
 
@@ -1702,11 +1713,11 @@ function buildDepartureCardHtml(s, idx, isBoard = false) {
     if (isBoard) {
         const statusHtml = delayHtml || `<span class="status-ontime-pill">À l'heure</span>`;
         return `
-            <div class="board-card${waitInfo.imminent ? ' is-imminent' : ''}" data-card-key="${cardKey}" data-real-ts="${realTs}" data-delay-sec="${delaySec}" data-source="${safeSource}" data-prev-time="${s.arrival_time || 0}" data-prev-delay="${delayMinsAttr}" data-prev-imminent="${!!waitInfo.imminent}" style="--stagger-idx:${Math.min(idx, 12)};" data-route="${s.route_name}" data-dir="${safeDir}" data-dest="${safeAttrDest}" data-stop-id="${safeStopId}" onclick="openTimeline('${s.trip_id}', '${s.route_name}', '${s.route_color}', '${s.route_text_color}', '${safeDest}')" title="Suivre le véhicule">
+            <div class="board-card${waitInfo.imminent ? ' is-imminent' : ''}" data-card-key="${cardKey}" data-real-ts="${realTs}" data-train-number="${escapeHtml(String((s && s.train_number) || ''))}" data-delay-sec="${delaySec}" data-source="${safeSource}" data-prev-time="${s.arrival_time || 0}" data-prev-delay="${delayMinsAttr}" data-prev-imminent="${!!waitInfo.imminent}" style="--stagger-idx:${Math.min(idx, 12)};" data-route="${s.route_name}" data-dir="${safeDir}" data-dest="${safeAttrDest}" data-stop-id="${safeStopId}" onclick="openTimeline('${s.trip_id}', '${s.route_name}', '${s.route_color}', '${s.route_text_color}', '${safeDest}')" title="Suivre le véhicule">
                 <div class="board-card-left">
-                    <span class="badge board-card-badge${waitInfo.imminent ? ' badge-imminent' : ''}" style="background-color: #${s.route_color}; color: #${s.route_text_color};">${s.route_name}</span>
+                    <span class="badge board-card-badge${terBadgeExtraClass(s.route_name)}${waitInfo.imminent ? ' badge-imminent' : ''}" style="background-color: #${s.route_color}; color: #${s.route_text_color};">${formatRouteBadgeContent(s.route_name, true)}</span>
                     <div class="board-card-info">
-                        <div class="board-card-dest">${s.last_stop_name}</div>
+                        <div class="board-card-dest"><span>${escapeHtml(s.last_stop_name)}</span>${renderTerPastelBadgeForItem(s)}</div>
                         <div class="board-card-sub${waitInfo.imminent ? ' is-imminent' : ''}">${waitInfo.text}</div>
                     </div>
                 </div>
@@ -1719,10 +1730,10 @@ function buildDepartureCardHtml(s, idx, isBoard = false) {
     }
 
     return `
-        <div class="departure-card${waitInfo.imminent ? ' is-imminent' : ''}" data-card-key="${cardKey}" data-real-ts="${realTs}" data-delay-sec="${delaySec}" data-source="${safeSource}" data-prev-time="${s.arrival_time || 0}" data-prev-delay="${delayMinsAttr}" data-prev-imminent="${!!waitInfo.imminent}" style="--stagger-idx:${Math.min(idx, 10)};" data-route="${s.route_name}" data-dir="${safeDir}" data-dest="${safeAttrDest}" data-stop-id="${safeStopId}" onclick="openTimeline('${s.trip_id}', '${s.route_name}', '${s.route_color}', '${s.route_text_color}', '${safeDest}')" title="Suivre le véhicule">
-            <span class="badge dep-card-badge${waitInfo.imminent ? ' badge-imminent' : ''}" style="background-color: #${s.route_color}; color: #${s.route_text_color};">${s.route_name}</span>
+        <div class="departure-card${waitInfo.imminent ? ' is-imminent' : ''}" data-card-key="${cardKey}" data-real-ts="${realTs}" data-train-number="${escapeHtml(String((s && s.train_number) || ''))}" data-delay-sec="${delaySec}" data-source="${safeSource}" data-prev-time="${s.arrival_time || 0}" data-prev-delay="${delayMinsAttr}" data-prev-imminent="${!!waitInfo.imminent}" style="--stagger-idx:${Math.min(idx, 10)};" data-route="${s.route_name}" data-dir="${safeDir}" data-dest="${safeAttrDest}" data-stop-id="${safeStopId}" onclick="openTimeline('${s.trip_id}', '${s.route_name}', '${s.route_color}', '${s.route_text_color}', '${safeDest}')" title="Suivre le véhicule">
+            <span class="badge dep-card-badge${terBadgeExtraClass(s.route_name)}${waitInfo.imminent ? ' badge-imminent' : ''}" style="background-color: #${s.route_color}; color: #${s.route_text_color};">${formatRouteBadgeContent(s.route_name, true)}</span>
             <div class="dep-card-main">
-                <div class="dep-card-dest">${s.last_stop_name}</div>
+                <div class="dep-card-dest"><span>${escapeHtml(s.last_stop_name)}</span>${renderTerPastelBadgeForItem(s)}</div>
                 <div class="dep-card-sub${waitInfo.imminent ? ' is-imminent' : ''}">${waitInfo.text}</div>
             </div>
             <div class="dep-card-right">
@@ -1761,8 +1772,11 @@ function patchDepartureCardElement(cardEl, s, isBoard = false) {
     }
 
     const destEl = cardEl.querySelector(isBoard ? '.board-card-dest' : '.dep-card-dest');
-    if (destEl && destEl.textContent !== s.last_stop_name) {
-        destEl.textContent = s.last_stop_name;
+    if (destEl) {
+        const nextDestHtml = `<span>${escapeHtml(s.last_stop_name)}</span>${renderTerPastelBadgeForItem(s)}`;
+        if (destEl.innerHTML !== nextDestHtml) {
+            destEl.innerHTML = nextDestHtml;
+        }
     }
 
     const subEl = cardEl.querySelector(isBoard ? '.board-card-sub' : '.dep-card-sub');
@@ -1945,6 +1959,7 @@ function _traficDetectLineMode(code) {
     const upper = String(code || '').trim().toUpperCase();
     if (!upper || upper === 'GLOBAL' || upper === 'VILLE') return 'global';
     if (upper === 'TELEO' || upper.includes('TELEO')) return 'cable_car';
+    if (upper === 'TER') return 'train';
     if (/^T\d+$/.test(upper)) return 'tram';
     if (['A', 'B', 'C'].includes(upper)) return 'metro';
     if (typeof _crowdLineMode === 'function') {
@@ -2176,7 +2191,7 @@ function renderAlerts(alertsToRender) {
             const staggerAttr = sameFilter ? '' : ` style="--stagger-idx:${i};"`;
             return `<details${openAttr}${staggerAttr} data-alert-idx="${alertIdx}"><summary><div><span class="badge" style="background-color:#${alert.route_color};color:#${alert.route_text_color};">${alert.route_name}</span><span>${alert.header}</span></div></summary><div class="details-content" style="font-size:0.9em;">${alert.description}</div></details>`;
         }).join('')
-        : `<p class="trafic-empty-note">${isFiltering ? "Aucune info Toustéo pour cette sélection." : "Aucune info Toustéo en cours sur le réseau."}</p>`;
+        : `<p class="trafic-empty-note">${isFiltering ? "Aucune info Tisséo pour cette sélection." : "Aucune info Toustéo en cours sur le réseau."}</p>`;
 
     const existingWrap = alertsDiv.querySelector('.trafic-split-wrap');
     const existingList = alertsDiv.querySelector('.trafic-tousteo-list');
@@ -2209,7 +2224,7 @@ function renderAlerts(alertsToRender) {
                     <div class="home-section-label trafic-section-label">
                         <div class="home-section-label-left">
                             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                            <span>Infos Toustéo</span>
+                            <span>Infos Tisséo</span>
                         </div>
                     </div>
                     <div class="trafic-tousteo-list">${tousteoBody}</div>
@@ -2913,6 +2928,64 @@ function formatNearbyDistance(distanceKm) {
 let nearbySelectionTarget = null;
 
 const SEARCH_STREET_PIN_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>';
+const SEARCH_STATION_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v4"></path><rect x="4" y="6" width="16" height="11" rx="2.5"></rect><path d="M7 11h10"></path><circle cx="8.5" cy="14.5" r="1"></circle><circle cx="15.5" cy="14.5" r="1"></circle><path d="M8 17l-2.5 3.5M16 17l2.5 3.5"></path></svg>';
+
+const SEARCH_COACH_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7.5v3M21.5 7.5v3"></path><rect x="5" y="4" width="14" height="14" rx="2.5"></rect><path d="M5 11.5h14"></path><circle cx="8.5" cy="14.8" r="1"></circle><circle cx="15.5" cy="14.8" r="1"></circle><path d="M7.5 18v2.2M16.5 18v2.2"></path></svg>';
+
+function isStationSearchItem(item) {
+    if (!item || typeof item !== "object") return false;
+    return item.kind === "station" || Boolean(item.is_station) || String(item.stop_id || "").startsWith("StopArea:OCE");
+}
+
+function isLioStopSearchItem(item) {
+    if (!item || typeof item !== "object") return false;
+    return item.kind === "lio_stop" || Boolean(item.is_lio_stop) || String(item.stop_id || "").startsWith("lio_stop:");
+}
+
+(function injectStationSearchStyles() {
+    if (typeof document === "undefined" || document.getElementById("station-search-style")) return;
+    const st = document.createElement("style");
+    st.id = "station-search-style";
+    st.textContent = `
+        .station-result-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 26px;
+            height: 26px;
+            border-radius: 8px;
+            background: #ffffff;
+            color: #034ea2;
+            border: 1px solid rgba(3, 78, 162, 0.28);
+            flex-shrink: 0;
+        }
+        .station-result-badge.is-lio-coach {
+            background: #ffffff;
+            color: #0b4fa8;
+            border-color: rgba(11, 79, 168, 0.28);
+        }
+        .stop-result-item.is-station-result .stop-result-main {
+            display: flex;
+            flex-direction: column;
+        }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+})();
+
+async function fetchUnifiedSearch(query, signal = null) {
+    const encoded = encodeURIComponent(query);
+    try {
+        const res = await fetch(`/api/search_pastel?q=${encoded}`, signal ? { signal } : undefined);
+        if (typeof syncServerUpdatedAt === "function") syncServerUpdatedAt(res);
+        if (res.ok) return await res.json();
+    } catch (err) {
+        if (err && err.name === "AbortError") throw err;
+    }
+    const fb = await fetch(`/api/search?q=${encoded}`, signal ? { signal } : undefined);
+    if (typeof syncServerUpdatedAt === "function") syncServerUpdatedAt(fb);
+    if (!fb.ok) return [];
+    return await fb.json();
+}
 
 function isStreetSearchItem(item) {
     if (!item || typeof item !== 'object') return false;
@@ -3663,9 +3736,11 @@ function _refreshLocalCountdownTick() {
                         return;
                     }
                     const waitInfo = computeWaitSubtitleFromTs(realTs, delaySec, nowSec);
+                    const tn = String(card.dataset.trainNumber || '').trim();
+                    const subText = tn ? `${waitInfo.text} • ${tn}` : waitInfo.text;
                     const sub = card.querySelector('.dep-card-sub');
                     const badge = card.querySelector('.dep-card-badge');
-                    if (sub && sub.textContent !== waitInfo.text) sub.textContent = waitInfo.text;
+                    if (sub && sub.textContent !== subText) sub.textContent = subText;
                     if (sub) sub.classList.toggle('is-imminent', !!waitInfo.imminent);
                     if (badge) badge.classList.toggle('badge-imminent', !!waitInfo.imminent);
                     card.classList.toggle('is-imminent', !!waitInfo.imminent);
@@ -3694,9 +3769,11 @@ function _refreshLocalCountdownTick() {
                         return;
                     }
                     const waitInfo = computeWaitSubtitleFromTs(realTs, delaySec, nowSec);
+                    const tn = String(card.dataset.trainNumber || '').trim();
+                    const subText = tn ? `${waitInfo.text} • ${tn}` : waitInfo.text;
                     const sub = card.querySelector('.board-card-sub');
                     const badge = card.querySelector('.board-card-badge');
-                    if (sub && sub.textContent !== waitInfo.text) sub.textContent = waitInfo.text;
+                    if (sub && sub.textContent !== subText) sub.textContent = subText;
                     if (sub) sub.classList.toggle('is-imminent', !!waitInfo.imminent);
                     if (badge) badge.classList.toggle('badge-imminent', !!waitInfo.imminent);
                     card.classList.toggle('is-imminent', !!waitInfo.imminent);
@@ -3800,7 +3877,7 @@ async function fetchSchedulesDisplay() {
 
         const activeQuaiId = getActiveQuaiStopId();
         const visibleSchedules = activeQuaiId
-            ? schedules.filter(s => (s.stop_id || '').trim() === activeQuaiId)
+            ? schedules.filter(s => s.source === 'sncf_ter' || (s.stop_id || '').trim() === activeQuaiId)
             : schedules;
 
         const dispSig = `${stopId}::${activeQuaiId || 'all'}::${computeSchedulesListSignature(visibleSchedules)}`;
@@ -4124,13 +4201,81 @@ const TELEO_SVG_TOPDOWN = `
 </svg>
 `;
 
+// --- ICONE SVG DU TER OCCITANIE (VUE DE DESSUS, PREMIERS METRES, ORIENTE VERS LE BAS) ---
+const TER_SVG_TOPDOWN = `
+<svg viewBox="0 0 56 136" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+        <filter id="tousteo-ter-shadow" x="-30%" y="-15%" width="160%" height="135%">
+            <feDropShadow dx="0" dy="4" stdDeviation="3.2" flood-color="#09071a" flood-opacity="0.65"/>
+        </filter>
+        <linearGradient id="tousteo-ter-fade-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#000000"/>
+            <stop offset="16%" stop-color="#ffffff"/>
+            <stop offset="100%" stop-color="#ffffff"/>
+        </linearGradient>
+        <mask id="tousteo-ter-top-fade">
+            <rect x="0" y="0" width="56" height="136" fill="url(#tousteo-ter-fade-grad)"/>
+        </mask>
+        <linearGradient id="tousteo-ter-roof-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#eef3f8"/>
+            <stop offset="100%" stop-color="#dfe6f0"/>
+        </linearGradient>
+    </defs>
+    <g filter="url(#tousteo-ter-shadow)" mask="url(#tousteo-ter-top-fade)">
+        <!-- Silhouette principale / toit gris clair -->
+        <path d="M6,0 H50 V110 C50,123 47,131.5 28,132.5 C9,131.5 6,123 6,110 Z" fill="url(#tousteo-ter-roof-grad)"/>
+
+        <!-- Flancs sombres cabine -->
+        <path d="M6,70 L9.8,85 V120 C7,116 6,111 6,104 Z" fill="#182235"/>
+        <path d="M50,70 L46.2,85 V120 C49,116 50,111 50,104 Z" fill="#182235"/>
+
+        <!-- Bandes latérales rouge carmin Occitanie -->
+        <path d="M6,0 H13 V54 L16.5,61 V126.5 C10.5,125.5 7.2,121.5 7.2,114 L9,91 L6,70 Z" fill="#dc143c"/>
+        <path d="M50,0 H43 V54 L39.5,61 V126.5 C45.5,125.5 48.8,121.5 48.8,114 L47,91 L50,70 Z" fill="#dc143c"/>
+
+        <!-- Accents jaune-orangé sur les bords du toit -->
+        <polygon points="6,13 8.4,19 8.4,26 6,20" fill="#ffb300"/>
+        <polygon points="6,30 8.4,36 8.4,46 6,40" fill="#ff9800"/>
+        <polygon points="6,54 8.4,60 8.4,66 6,60" fill="#ffb300"/>
+        <polygon points="50,13 47.6,19 47.6,26 50,20" fill="#ffb300"/>
+        <polygon points="50,30 47.6,36 47.6,46 50,40" fill="#ff9800"/>
+        <polygon points="50,54 47.6,60 47.6,66 50,60" fill="#ffb300"/>
+
+        <!-- Module technique de toit épuré -->
+        <rect x="17.5" y="35" width="21" height="16" rx="3.8" fill="#7c8a9e"/>
+        <rect x="17.5" y="32" width="21" height="16" rx="3.8" fill="#9aa8ba"/>
+
+        <!-- 3e feu central caractéristique au-dessus du pare-brise -->
+        <ellipse cx="28" cy="89.5" rx="3.2" ry="4.6" fill="#9aa8ba"/>
+        <ellipse cx="28" cy="90.6" rx="2.1" ry="2.8" fill="#32445e"/>
+        <ellipse cx="28" cy="91.2" rx="1.4" ry="1.6" fill="#ffffff"/>
+
+        <!-- Pare-brise cabine + reflet diagonal -->
+        <path d="M16.5,98 Q28,100 39.5,98 L39,126.5 Q28,128 17,126.5 Z" fill="#182235"/>
+        <path d="M18.5,100.5 Q28,102 37.5,100.5 L37,118 H19 Z" fill="#32445e"/>
+        <polygon points="19,112 29,101 34.5,101 19,117.5" fill="#5b7291" opacity="0.55"/>
+
+        <!-- Bandeau avant plat gris-blanc + deux phares -->
+        <path d="M7.2,121 C11,126.5 18.5,128 28,128 C37.5,128 45,126.5 48.8,121 C49.2,127.5 44,132.5 28,133 C12,132.5 6.8,127.5 7.2,121 Z" fill="#e6ecf4"/>
+        <ellipse cx="13.5" cy="127.6" rx="2.8" ry="1.6" transform="rotate(14 13.5 127.6)" fill="#ffffff"/>
+        <ellipse cx="42.5" cy="127.6" rx="2.8" ry="1.6" transform="rotate(-14 42.5 127.6)" fill="#ffffff"/>
+    </g>
+</svg>
+`;
+
 function getVehicleMeta(routeName) {
     const r = String(routeName || '').trim().toUpperCase();
     if (r === 'TELEO' || r.includes('TELEO')) {
         return { kind: 'cable_car', label: 'téléphérique', prefix: `Téléphérique ${routeName}`, svg: TELEO_SVG_TOPDOWN };
     }
+    if (r === 'TER') {
+        return { kind: 'train', label: 'train TER', prefix: 'Train TER', svg: TER_SVG_TOPDOWN };
+    }
+    if (r.startsWith('LIO ') || r === 'LIO') {
+        return { kind: 'bus', label: 'car liO', prefix: `Car ${routeName}`, svg: BUS_SVG_TOPDOWN };
+    }
     if (/^T\d+$/.test(r)) {
-        return { kind: 'tram', label: 'tram', prefix: `Tram ${routeName}`, svg: TELEO_SVG_TOPDOWN };
+        return { kind: 'tram', label: 'tram', prefix: `Tram ${routeName}`, svg: TRAM_SVG_TOPDOWN };
     }
     if (/^[A-C]$/.test(r)) {
         return { kind: 'metro', label: 'métro', prefix: `Métro ${routeName}`, svg: METRO_SVG_TOPDOWN };
@@ -4209,7 +4354,7 @@ window.openTimeline = async function(tripId, route, color, text, dest) {
 
     const badgeWrap = document.getElementById('timeline-line-badge-wrap');
     if (badgeWrap) {
-        badgeWrap.innerHTML = `<span class="badge timeline-route-badge" style="background-color: #${color}; color: #${text};">${escapeHtml(route)}</span>`;
+        badgeWrap.innerHTML = `<span class="badge timeline-route-badge${terBadgeExtraClass(route)}" style="background-color: #${color}; color: #${text};">${formatRouteBadgeContent(route, true)}</span>`;
     }
     const vMeta = getVehicleMeta(route);
     currentTimelineVehicleKind = vMeta.kind;
@@ -4330,7 +4475,7 @@ function _getTimelineStopBadgesHtml(stopObj) {
     const routes = _resolveTimelineStopRoutes(stopObj);
     if (!routes.length) return '';
     return `<div class="tl-stop-badges">` +
-        routes.map(r => `<span class="badge tl-stop-badge" style="background-color:#${escapeHtml(r.bg)};color:#${escapeHtml(r.fg)};">${escapeHtml(r.code)}</span>`).join('') +
+        routes.map(r => `<span class="badge tl-stop-badge${terBadgeExtraClass(r.code)}" style="background-color:#${escapeHtml(r.bg)};color:#${escapeHtml(r.fg)};">${formatRouteBadgeContent(r.code, true)}</span>`).join('') +
         `</div>`;
 }
 
@@ -4512,7 +4657,7 @@ async function renderTimelineData() {
                 html += `
                     <div class="tl-stop${stopClasses}" style="--stagger-idx:${Math.min(i, 12)};" id="tl-stop-${i}" data-time="${realTime}" data-raw-time="${s.arrival_time}" data-delay="${s.delay || 0}">
                         <div class="tl-info">
-                            <div class="tl-name"><span class="tl-name-row">${_renderTimelineStopAlertIcons(s)}<span>${s.stop_name}</span></span></div>
+                            <div class="tl-name"><span class="tl-name-row">${_renderTimelineStopAlertIcons(s)}<span>${s.stop_name}</span>${(s && s.is_pastel_plus === true) ? renderTerPastelBadgeForItem({ source: "sncf_ter", is_pastel_plus: true, fare_zone: "pastel_plus", requires_subscription: "Pastel +" }) : ""}</span></div>
                             ${_getTimelineStopBadgesHtml(s)}
                             <div class="tl-time" id="tl-time-${i}"></div>
                             ${isLast ? '<div class="tl-terminus-tag">Terminus</div>' : ''}
@@ -4539,7 +4684,10 @@ async function renderTimelineData() {
                 const stopEl = document.getElementById(`tl-stop-${i}`);
                 const nameEl = stopEl ? stopEl.querySelector('.tl-name') : null;
                 if (nameEl) {
-                    nameEl.innerHTML = `<span class="tl-name-row">${_renderTimelineStopAlertIcons(s)}<span>${s.stop_name}</span></span>`;
+                    const tlPastelHtml = (s && s.is_pastel_plus === true)
+                        ? renderTerPastelBadgeForItem({ source: "sncf_ter", is_pastel_plus: true, fare_zone: "pastel_plus", requires_subscription: "Pastel +" })
+                        : "";
+                    nameEl.innerHTML = `<span class="tl-name-row">${_renderTimelineStopAlertIcons(s)}<span>${s.stop_name}</span>${tlPastelHtml}</span>`;
                 }
                 const infoEl = stopEl ? stopEl.querySelector('.tl-info') : null;
                 if (infoEl) {
@@ -4766,11 +4914,7 @@ function syncEmptySavedStopsLayout() {
     window.__mainSearchAbortCtrl = new AbortController();
 
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
-        signal: window.__mainSearchAbortCtrl.signal
-      });
-      if (typeof syncServerUpdatedAt === "function") syncServerUpdatedAt(res);
-      const items = await res.json();
+      const items = await fetchUnifiedSearch(query, window.__mainSearchAbortCtrl.signal);
       if (!Array.isArray(items) || items.length === 0) {
         list.style.display = "none";
         return;
@@ -4798,6 +4942,20 @@ function syncEmptySavedStopsLayout() {
               window.openNearbyModalForCoords(s.lat, s.lon, title, null);
             }
           };
+        } else if (isStationSearchItem(s) || isLioStopSearchItem(s)) {
+          const isLioCoach = isLioStopSearchItem(s);
+          const communeHtml = s.commune ? `<span class="stop-result-commune">${escapeHtml(s.commune)}</span>` : "";
+          li.className = isLioCoach ? "stop-result-item is-station-result is-lio-stop-result" : "stop-result-item is-station-result";
+          li.innerHTML = `
+            <span class="station-result-badge${isLioCoach ? " is-lio-coach" : ""}" aria-hidden="true">${isLioCoach ? SEARCH_COACH_SVG : SEARCH_STATION_SVG}</span>
+            <div class="stop-result-main">
+              <span class="stop-result-name">${escapeHtml(s.stop_name || s.label || "")}</span>
+              ${communeHtml}
+            </div>
+            ${typeof renderStopBadges === "function" ? renderStopBadges(s.routes) : ""}
+          `;
+          if (s.stop_id) li.appendChild(_createQuickFavButton(s.stop_id, s.stop_name || s.label || "", s.commune || "", isLioCoach ? "lio_stop" : "station"));
+          li.onclick = () => window.selectStop(s.stop_id, s.stop_name || s.label || "", false, s.commune || "");
         } else {
           const communeHtml = s.commune ? `<span class="stop-result-commune">${escapeHtml(s.commune)}</span>` : "";
           li.innerHTML = `
@@ -4807,6 +4965,7 @@ function syncEmptySavedStopsLayout() {
             </div>
             ${typeof renderStopBadges === "function" ? renderStopBadges(s.routes) : ""}
           `;
+          if (s.stop_id) li.appendChild(_createQuickFavButton(s.stop_id, s.stop_name || s.label || "", s.commune || "", s.kind || "stop"));
           li.onclick = () => window.selectStop(s.stop_id, s.stop_name, false, s.commune || "");
         }
         list.appendChild(li);
@@ -5236,16 +5395,28 @@ function clearItineraryStopInput(kind) {
   onItineraryStopInput(kind);
 }
 
+function _formatLocalIsoDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 function setItineraryTimeNow() {
-  const inp = document.getElementById("itin-time-input");
-  if (!inp) return;
   const now = new Date();
-  inp.value = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const dateInp = document.getElementById("itin-date-input");
+  if (dateInp) {
+    const todayStr = _formatLocalIsoDate(now);
+    dateInp.value = todayStr;
+    dateInp.min = todayStr;
+  }
+  const inp = document.getElementById("itin-time-input");
+  if (inp) {
+    inp.value = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  }
 }
 
 function openItineraryModal() {
   const modal = document.getElementById("itinerary-modal");
   if (!modal) return;
+  _ensureItineraryPastelCheckbox();
   modal.classList.remove("is-closing");
   delete modal.dataset.closing;
   modal.style.display = "block";
@@ -5318,6 +5489,26 @@ function _fillStopListElement(listEl, kind, items, fallbackCommune = "", isFavLi
           window.openNearbyModalForCoords(s.lat, s.lon, title, kind === "to" ? "itin-to" : "itin-from");
         }
       };
+    } else if (!isFavList && (isStationSearchItem(s) || isLioStopSearchItem(s))) {
+      const isLioCoach = isLioStopSearchItem(s);
+      const sid = s.stop_id || s.id || "";
+      const sname = s.stop_name || s.name || sid;
+      const commune = s.commune || fallbackCommune || "";
+      const communeHtml = commune ? `<span class="stop-result-commune">${escapeHtml(commune)}</span>` : "";
+      const badgesHtml = typeof renderStopBadges === "function" ? renderStopBadges(s.routes || []) : "";
+      li.className = isLioCoach ? "stop-result-item is-station-result is-lio-stop-result" : "stop-result-item is-station-result";
+      li.innerHTML = `
+        <div class="itin-stop-lead">
+          <span class="station-result-badge${isLioCoach ? " is-lio-coach" : ""}" aria-hidden="true">${isLioCoach ? SEARCH_COACH_SVG : SEARCH_STATION_SVG}</span>
+          <div class="stop-result-main">
+            <span class="stop-result-name">${escapeHtml(sname)}</span>
+            ${communeHtml}
+          </div>
+        </div>
+        ${badgesHtml}
+      `;
+      if (sid) li.appendChild(_createQuickFavButton(sid, sname, commune, isLioCoach ? "lio_stop" : "station"));
+      li.onclick = () => pickItineraryStop(kind, sid, sname);
     } else {
       const sid = s.stop_id || s.id || "";
       const sname = s.stop_name || s.name || sid;
@@ -5334,6 +5525,7 @@ function _fillStopListElement(listEl, kind, items, fallbackCommune = "", isFavLi
         </div>
         ${badgesHtml}
       `;
+      if (!isFavList && sid) li.appendChild(_createQuickFavButton(sid, sname, commune, s.kind || "stop"));
       li.onclick = () => pickItineraryStop(kind, sid, sname);
     }
     listEl.appendChild(li);
@@ -5374,9 +5566,9 @@ function onItineraryStopInput(kind, ev) {
   clearTimeout(itinSearchTimer);
   itinSearchTimer = setTimeout(async () => {
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
-      if (typeof syncServerUpdatedAt === "function") syncServerUpdatedAt(res);
-      const stops = await res.json();
+      const stops = (kind === "to" && itinNetworkMode === "lio")
+        ? await (await fetch(`/api/itinerary/destinations?q=${encodeURIComponent(q)}&mode=lio`)).json()
+        : await fetchUnifiedSearch(q);
       if (!Array.isArray(stops) || stops.length === 0) {
         box.style.display = "none";
         return;
@@ -5535,7 +5727,7 @@ function _renderItineraryOptionsList(rawOpts) {
         <div class="itin-card-head">
           <span class="itin-card-hours">${_fmtSecToClock(o.depart_time)} → ${_fmtSecToClock(o.arrive_time)}</span>
           <div class="itin-card-meta">
-            <span class="itin-transfer-pill${isDirect ? "" : " has-xfer"}">${xferLabel}</span>
+            <span class="itin-transfer-pill${isDirect ? "" : " has-xfer"}">${xferLabel}</span>${o.is_pastel_plus === true && typeof renderTerPastelBadge === "function" ? renderTerPastelBadge("sncf_ter") : ""}
             <span class="itin-duration-pill"><svg class="delay-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>${mins} min</span></span>
           </div>
         </div>
@@ -5544,9 +5736,180 @@ function _renderItineraryOptionsList(rawOpts) {
   }).join("");
 }
 
+
+let itinNetworkMode = (() => {
+  try {
+    const st = typeof getSavedState === "function" ? getSavedState() : {};
+    const m = String(st.itin_network_mode || "").toLowerCase();
+    if (m === "pastel" || m === "pastel_plus" || m === "lio") return m;
+    return st.itin_include_ter_pastel ? "pastel_plus" : "pastel";
+  } catch (_) {
+    return "pastel";
+  }
+})();
+
+function syncItineraryNetworkModeUI() {
+  const map = {
+    pastel: "itin-net-pastel",
+    pastel_plus: "itin-net-pastel-plus",
+    lio: "itin-net-lio",
+  };
+  Object.entries(map).forEach(([mode, id]) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    const active = itinNetworkMode === mode;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  const pastelBtnSlot = document.getElementById("itin-pastel-label-slot");
+  if (pastelBtnSlot && typeof _PASTEL_ONLY_SVG !== "undefined" && !pastelBtnSlot.dataset.hydrated) {
+    pastelBtnSlot.innerHTML = _PASTEL_ONLY_SVG;
+    pastelBtnSlot.dataset.hydrated = "1";
+  }
+  const pillSlot = document.getElementById("itin-pastel-pill-slot");
+  if (pillSlot && typeof _TER_PASTEL_WORDMARK_SVG !== "undefined" && !pillSlot.dataset.hydrated) {
+    pillSlot.innerHTML = _TER_PASTEL_WORDMARK_SVG;
+    pillSlot.dataset.hydrated = "1";
+  }
+  const lioBtnSlot = document.getElementById("itin-lio-label-slot");
+  if (lioBtnSlot && typeof _LIO_LETTERS_SVG !== "undefined" && !lioBtnSlot.dataset.hydrated) {
+    lioBtnSlot.innerHTML = _LIO_LETTERS_SVG;
+    lioBtnSlot.dataset.hydrated = "1";
+  }
+  const cb = document.getElementById("itin-include-ter-checkbox");
+  if (cb) cb.checked = itinNetworkMode === "pastel_plus";
+  itinIncludeTerPastel = itinNetworkMode === "pastel_plus";
+}
+
+window.setItineraryNetworkMode = function(mode) {
+  itinNetworkMode = (mode === "pastel_plus" || mode === "lio") ? mode : "pastel";
+  if (typeof updateSavedState === "function") {
+    updateSavedState({
+      itin_network_mode: itinNetworkMode,
+      itin_include_ter_pastel: itinNetworkMode === "pastel_plus",
+    });
+  }
+  syncItineraryNetworkModeUI();
+  _hideItinSuggestions(null);
+
+  const toSid = String(itinSelectedTo?.id || "");
+  const isSncfStation = toSid.startsWith("StopArea:OCE");
+  const toUic = isSncfStation ? toSid.replace(/^StopArea:OCE/i, "") : "";
+  const pastelStations = window.TER_PASTEL_STATIONS || {};
+  const isPastelPlusStation = Boolean(toUic && Object.prototype.hasOwnProperty.call(pastelStations, toUic));
+  const destIncompatible =
+    (itinNetworkMode === "pastel" && isSncfStation) ||
+    (itinNetworkMode === "pastel_plus" && isSncfStation && !isPastelPlusStation);
+
+  if (destIncompatible) {
+    itinSelectedTo = null;
+    itinLastRawOptions = null;
+    const toInp = document.getElementById("itin-to-input");
+    if (toInp) toInp.value = "";
+    _syncItinInputButtons("to");
+    document.getElementById("itin-strategy-bar")?.classList.add("hidden");
+    const out = document.getElementById("itin-results");
+    if (out) {
+      out.innerHTML = `<div class="itin-empty-hint">Sélectionnez un départ et une arrivée puis lancez la recherche.</div>`;
+    }
+    return;
+  }
+
+  if (itinSelectedFrom && itinSelectedTo) {
+    runItinerarySearch(new Event("submit"));
+  }
+};
+
+function isStationFavoriteStored(stopId) {
+  if (!stopId || typeof getFavoritesFromState !== "function") return false;
+  return getFavoritesFromState().some(f => f && f.stop_id === stopId);
+}
+
+
+function _createQuickFavButton(stopId, stopName, commune, kind = "stop") {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  const isFav = typeof isStationFavoriteStored === "function" && isStationFavoriteStored(stopId);
+  btn.className = `itin-fav-btn${isFav ? " is-active" : ""}`;
+  btn.title = isFav ? "Retirer des favoris" : "Ajouter aux favoris";
+  btn.setAttribute("aria-label", btn.title);
+  btn.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="${isFav ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+  btn.onclick = (ev) => toggleItineraryStationFavorite(stopId, stopName, commune, ev, kind);
+  return btn;
+}
+window.toggleItineraryStationFavorite = function(stopId, stopName, commune, event, kind = "station") {
+  if (event) {
+    event.stopPropagation();
+    event.preventDefault();
+  }
+  if (!stopId || typeof getFavoritesFromState !== "function" || typeof updateSavedState !== "function") return;
+  let favs = getFavoritesFromState().slice();
+  const idx = favs.findIndex(f => f && f.stop_id === stopId && !(f.lines || f.quai));
+  if (idx !== -1) {
+    favs.splice(idx, 1);
+  } else {
+    favs.unshift({
+      id: `${stopId}::`,
+      stop_id: stopId,
+      stop_name: stopName || stopId,
+      commune: commune || "",
+      kind: kind || "stop",
+      source: kind === "station" ? "lio_ter" : (kind === "lio_stop" ? "lio_car" : "tisseo"),
+      lines: null,
+      quai: null,
+    });
+    if (typeof MAX_FAVORITES === "number" && favs.length > MAX_FAVORITES) {
+      favs = favs.slice(0, MAX_FAVORITES);
+    }
+  }
+  updateSavedState({ favorites: favs });
+  if (typeof renderHomeScreen === "function" && !currentFilteredStopId) {
+    renderHomeScreen();
+  }
+  const btn = event && event.currentTarget;
+  if (btn) {
+    const active = isStationFavoriteStored(stopId);
+    btn.classList.toggle("is-active", active);
+    const svg = btn.querySelector("svg");
+    if (svg) svg.setAttribute("fill", active ? "currentColor" : "none");
+  }
+};
+
+let itinIncludeTerPastel = (() => {
+  try {
+    return Boolean((typeof getSavedState === "function" ? getSavedState() : {}).itin_include_ter_pastel);
+  } catch (_) {
+    return false;
+  }
+})();
+
+function _ensureItineraryPastelCheckbox() {
+  const modal = document.getElementById("itinerary-modal");
+  if (!modal) return;
+
+  syncItineraryNetworkModeUI();
+  const cb = document.getElementById("itin-include-ter-checkbox");
+  if (!cb) return;
+
+  cb.checked = Boolean(itinIncludeTerPastel);
+  if (!cb.dataset.boundPastel) {
+    cb.dataset.boundPastel = "1";
+    cb.addEventListener("change", () => {
+      itinIncludeTerPastel = Boolean(cb.checked);
+      if (typeof updateSavedState === "function") {
+        updateSavedState({ itin_include_ter_pastel: itinIncludeTerPastel });
+      }
+      if (itinSelectedFrom && itinSelectedTo) {
+        runItinerarySearch(new Event("submit"));
+      }
+    });
+  }
+}
+
 async function runItinerarySearch(ev) {
   if (ev) ev.preventDefault();
   _hideItinSuggestions(null);
+  _ensureItineraryPastelCheckbox();
   const out = document.getElementById("itin-results");
   if (!out) return;
   const fromId = itinSelectedFrom?.id || "";
@@ -5555,19 +5918,29 @@ async function runItinerarySearch(ev) {
     out.innerHTML = `<div class="itin-empty-hint">Sélectionnez un arrêt de départ et un arrêt d'arrivée dans la liste.</div>`;
     return;
   }
+  const cb = document.getElementById("itin-include-ter-checkbox");
+  if (cb) itinIncludeTerPastel = Boolean(cb.checked);
+
+  const dateStr = document.getElementById("itin-date-input")?.value || "";
   const timeStr = document.getElementById("itin-time-input")?.value || "";
   let departTs = Math.floor(Date.now() / 1000) - 30;
   if (/^\d{2}:\d{2}$/.test(timeStr)) {
     const [h, m] = timeStr.split(":").map(Number);
     const d = new Date();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const [yy, mm, dd] = dateStr.split("-").map(Number);
+      d.setFullYear(yy, mm - 1, dd);
+    }
     d.setHours(h, m, 0, 0);
     departTs = Math.floor(d.getTime() / 1000);
   }
   document.getElementById("itin-strategy-bar")?.classList.add("hidden");
   out.innerHTML = typeof renderSkeleton === "function" ? renderSkeleton(3) : `<div class="itin-empty-hint">Calcul des itinéraires...</div>`;
   try {
-    const url = `/api/route?from_stop_id=${encodeURIComponent(fromId)}&to_stop_id=${encodeURIComponent(toId)}&depart_ts=${departTs}`;
+    const endpoint = itinNetworkMode === "lio" ? "/api/route_lio" : (itinNetworkMode === "pastel_plus" ? "/api/route_pastel" : "/api/route");
+    const url = `${endpoint}?from_stop_id=${encodeURIComponent(fromId)}&to_stop_id=${encodeURIComponent(toId)}&depart_ts=${departTs}`;
     const res = await fetch(url);
+    if (typeof syncServerUpdatedAt === "function") syncServerUpdatedAt(res);
     const data = await res.json();
     const rawRoutes = Array.isArray(data?.routes) ? data.routes : [];
     itinLastRawOptions = rawRoutes.map(r => ({
@@ -5575,11 +5948,14 @@ async function runItinerarySearch(ev) {
       depart_time: Number(r.departure_ts || 0),
       arrive_time: Number(r.arrival_ts || 0),
       duration_sec: Number(r.duration_sec || 0),
+      includes_ter: Boolean(r.includes_ter),
+      is_pastel_plus: Boolean(r.is_pastel_plus),
       legs: (r.legs || []).map(l => ({
         trip_id: l.trip_id,
         route_name: l.route_name,
         route_color: l.route_color,
         route_text_color: l.route_text_color,
+        source: l.source || "",
         headsign: l.last_stop_name || "",
         from_stop_name: l.from_stop_name || "",
         to_stop_name: l.to_stop_name || "",
@@ -5871,7 +6247,7 @@ function _crowdRenderTousteoDedupBox(linesList) {
         : '';
 
     const tousteoHtml = tousteoMatches.length
-        ? `<div class="crowd-dedup-subblock"><div class="crowd-dedup-sublabel">Infos Toustéo</div><div class="crowd-dedup-list">${tousteoMatches.map(({ alert, idx }) => {
+        ? `<div class="crowd-dedup-subblock"><div class="crowd-dedup-sublabel">Infos Tisséo</div><div class="crowd-dedup-list">${tousteoMatches.map(({ alert, idx }) => {
             const bg = String(alert.route_color || 'e36c0a').replace(/^#/, '');
             const fg = String(alert.route_text_color || 'ffffff').replace(/^#/, '');
             const rName = alert.route_name || 'Global';
@@ -6076,10 +6452,7 @@ window.onCrowdStopSearchInput = function() {
         }
         window.__crowdSearchAbortCtrl = new AbortController();
         try {
-            const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
-                signal: window.__crowdSearchAbortCtrl.signal
-            });
-            const items = await res.json();
+            const items = await fetchUnifiedSearch(q, window.__crowdSearchAbortCtrl.signal);
             const stops = (Array.isArray(items) ? items : []).filter(s => !isStreetSearchItem(s));
             if (!stops.length) { box.style.display = 'none'; return; }
             box.innerHTML = stops.slice(0, 8).map((s, i) => {
@@ -6991,3 +7364,177 @@ if (!window._crowdFormPromptListenersInstalled) {
 
     document.addEventListener("DOMContentLoaded", syncInstallBtn);
 })();
+
+
+const _TER_LOGO_SVG = `<svg class="ter-route-logo-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 398.9 193.4" aria-label="TER" role="img" focusable="false">
+  <path fill="#034EA2" d="M143.2,144.6c0-1.2,0.1-2.4,0.4-3.6c1.5-7,6.9-14.3,13.9-18.6c22.2-13.6,40.6-9.6,43.3-8.1 c0.3,0.2,0.1,0.4-0.1,0.9c-2.5,6.4-25.6,26.7-55.2,37.5C144.1,150.4,143.2,147.3,143.2,144.6 M220,107.4c-2.8-3.1-10.2-6.5-20.2-8.1 c-9.7-1.5-29.8-2.6-51.6,8.6c-22.8,11.7-37.5,33.4-30.9,54c0.1,0-19.2,7.1-33.6,4.2c-7.8-1.6-15.1-7.3-17.4-15 c-3.6-11.8-0.6-32,19.6-50.4c26.7-24.4,66.8-33.1,83.9-36.8c7.9-1.7,8.9-2,9.1-3.1c0.1-0.5,0.4-2.3-1.2-4.2 c-2.4-2.8-9.3-5.8-28.3-3.8C129.8,55,103,62.9,95,65.4c5.5-11.5,22.5-42.1,25.5-47.9c4.9-9.4,6.7-13.4,6.7-15.6 c0-0.6-0.2-1.1-0.5-1.4c-2.8-2.6-18.8,6.1-31,20.5C83.4,35.4,76.9,47,67.2,62.2c-10.7,17-44.3,25.6-60.5,30c-4.3,1.2-5.6,1.4-6.2,2 c-0.5,0.6-0.7,1.4-0.5,2.2c1.4,4.8,9.6,9.9,18.1,10.3c6.2,0.3,13.5-0.7,25-3.9c-6.1,9.7-16.5,31.2-16.5,51.6 c0,15.9,7.3,34.8,38.4,37.8c24.5,2.3,48.2-6.4,64.9-12.8c18.8,14.6,44.4,13.8,44.5,13.8c65.7,0,96.2-52.6,101.8-62.4 c0,0.1,6,19.6,17.5,35.4c15.7,21.7,37.5,28.5,59.8,26.4c26.5-2.5,43.6-23,45.2-26.8c0.8-1.9,0-3.9-4.9-1.3 c-4.1,2.2-8.6,5.5-19.6,7.6c-49.2,9.3-63.9-41.8-74.4-63.7c-1.4-3.1-2.7-5.4-4.1-6c-3-1.2-26.2,2.9-28.7,7.8 c-25.8,48-59.4,58.7-84.8,59.1c-8.5,0.1-15.7-1.6-21.4-4.6c10-4.9,17-8.7,24.2-13.5c26.4-17.6,36-36.4,36-42.5 C220.8,108.3,220.5,107.9,220,107.4z"/>
+</svg>`;
+
+function isTerRouteLabel(label) {
+    return String(label || "").trim().toUpperCase() === "TER";
+}
+
+function terBadgeExtraClass(label) {
+    return isTerRouteLabel(label) ? " is-ter-route-badge" : "";
+}
+
+function formatRouteBadgeContent(label, escape = false) {
+    const raw = String(label == null ? "" : label).trim();
+    if (raw.toUpperCase() === "TER") return _TER_LOGO_SVG;
+    return (escape && typeof escapeHtml === "function") ? escapeHtml(raw) : raw;
+}
+
+(function injectTerRouteLogoStyles() {
+    if (typeof document === "undefined" || document.getElementById("ter-route-logo-style")) return;
+    const st = document.createElement("style");
+    st.id = "ter-route-logo-style";
+    st.textContent = `
+        .badge.is-ter-route-badge {
+            background-color: #ffffff !important;
+            color: #034ea2 !important;
+            border: 1px solid rgba(3, 78, 162, 0.24);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .badge.is-ter-route-badge .ter-route-logo-svg {
+            display: block;
+            height: 0.92em;
+            width: auto;
+            overflow: visible;
+        }
+        .dep-card-badge.is-ter-route-badge .ter-route-logo-svg,
+        .board-card-badge.is-ter-route-badge .ter-route-logo-svg {
+            height: 1.08em;
+        }
+        .itin-tl-dir-code .ter-route-logo-svg {
+            display: inline-block;
+            height: 0.95em;
+            width: auto;
+            vertical-align: -0.1em;
+        }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+})();
+
+// --- TER Pastel + (badge léger & rappel abonnement) ---
+window.TER_PASTEL_STATIONS = window.TER_PASTEL_STATIONS || null;
+window.TER_PASTEL_NOTICE = "Abonnement Pastel + requis (périmètre Toulouse & gares éligibles).";
+
+async function loadTerPastelStations() {
+    if (window.TER_PASTEL_STATIONS) return window.TER_PASTEL_STATIONS;
+    try {
+        const res = await fetch("/api/ter_pastel/stations", { cache: "no-store" });
+        if (!res.ok) return null;
+        const data = await res.json();
+        window.TER_PASTEL_STATIONS = data.stations || {};
+        if (data.notice) window.TER_PASTEL_NOTICE = data.notice;
+        return window.TER_PASTEL_STATIONS;
+    } catch (_) {
+        return null;
+    }
+}
+
+function renderTerPastelBadgeForItem(itemOrSource) {
+    if (!itemOrSource || typeof itemOrSource === "string") return "";
+    const srcType = itemOrSource.source || "";
+    const route = String(itemOrSource.route_name || itemOrSource.route || "").toUpperCase();
+    const isTer = srcType === "sncf_ter" || (srcType.startsWith("sncf") && route === "TER");
+    if (!isTer) return "";
+    if (itemOrSource.is_pastel_plus === false) return "";
+    const zone = String(itemOrSource.fare_zone || "").toLowerCase();
+    if (itemOrSource.is_pastel_plus === true || zone === "pastel_plus") {
+        return renderTerPastelBadge("sncf_ter");
+    }
+    return "";
+}
+/* ter-pastel-badge-wired */
+
+const _PASTEL_ONLY_SVG = `<svg class="itin-net-pastel-svg" viewBox="0 0 90 30" height="14" aria-label="Pastel" role="img" focusable="false">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#f8fafc" stroke-width="3.05" d="M7.5 24.2 C7.8 18.2 8.1 11.4 8.3 5.8 C13.8 5.2 18.6 6.8 18.4 11.2 C18.2 15.5 13.4 16.9 8.2 16.4"/>
+    <path stroke="#f8fafc" stroke-width="2.85" d="M32.4 15.4 C30.5 12.6 24.2 13.0 23.6 18.2 C23.1 22.7 28.4 24.2 32.1 20.4 M32.6 13.8 C32.3 17.5 32.2 21.1 33.1 23.6"/>
+    <path stroke="#f8fafc" stroke-width="2.85" d="M46.6 14.3 C44.2 12.7 39.2 13.3 39.3 16.2 C39.4 19.1 46.8 18.7 46.7 21.9 C46.6 24.6 41.2 24.7 38.4 23.1"/>
+    <path stroke="#f8fafc" stroke-width="2.85" d="M55.4 7.6 C55.0 12.8 54.5 18.6 55.0 21.9 C55.4 24.0 57.6 24.2 59.8 23.2 M51.3 13.9 C54.1 13.7 57.4 13.5 60.1 13.3"/>
+    <path stroke="#f8fafc" stroke-width="2.85" d="M64.8 18.5 C68.8 18.6 74.2 17.7 74.0 14.9 C73.8 12.5 67.2 12.5 65.2 16.8 C63.5 20.5 66.4 24.2 73.2 23.2"/>
+    <path stroke="#f8fafc" stroke-width="2.95" d="M80.4 23.6 C81.6 18.2 83.6 11.4 85.4 5.6"/>
+  </g>
+</svg>`;
+
+const _LIO_LETTERS_SVG = `<svg class="lio-wordmark-svg" viewBox="66 1.5 88 56.5" height="16" aria-label="liO" role="img" focusable="false">
+  <path fill="#ffffff" d="M125.26 2A27.71 27.71 0 1 0 153 29.69 27.74 27.74 0 0 0 125.26 2zm0 46.74a19 19 0 1 1 19-19 19.06 19.06 0 0 1-19 18.98zM71.32 2.34A4.34 4.34 0 0 0 67 6.68v46a4.34 4.34 0 0 0 8.68 0v-46a4.34 4.34 0 0 0-4.36-4.34zM86.55 14.79a4.34 4.34 0 0 0-4.34 4.34v33.58a4.34 4.34 0 0 0 8.68 0V19.13a4.34 4.34 0 0 0-4.34-4.34zM91.24 7a4.69 4.69 0 1 1-4.69-4.7A4.69 4.69 0 0 1 91.24 7z"/>
+</svg>`;
+
+const _TER_PASTEL_WORDMARK_SVG = `<svg class="ter-pastel-svg" viewBox="0 0 112 30" height="12" aria-hidden="true" focusable="false">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#f8fafc" stroke-width="3.05" d="M7.5 24.2 C7.8 18.2 8.1 11.4 8.3 5.8 C13.8 5.2 18.6 6.8 18.4 11.2 C18.2 15.5 13.4 16.9 8.2 16.4"/>
+    <path stroke="#f8fafc" stroke-width="2.85" d="M32.4 15.4 C30.5 12.6 24.2 13.0 23.6 18.2 C23.1 22.7 28.4 24.2 32.1 20.4 M32.6 13.8 C32.3 17.5 32.2 21.1 33.1 23.6"/>
+    <path stroke="#f8fafc" stroke-width="2.85" d="M46.6 14.3 C44.2 12.7 39.2 13.3 39.3 16.2 C39.4 19.1 46.8 18.7 46.7 21.9 C46.6 24.6 41.2 24.7 38.4 23.1"/>
+    <path stroke="#f8fafc" stroke-width="2.85" d="M55.4 7.6 C55.0 12.8 54.5 18.6 55.0 21.9 C55.4 24.0 57.6 24.2 59.8 23.2 M51.3 13.9 C54.1 13.7 57.4 13.5 60.1 13.3"/>
+    <path stroke="#f8fafc" stroke-width="2.85" d="M64.8 18.5 C68.8 18.6 74.2 17.7 74.0 14.9 C73.8 12.5 67.2 12.5 65.2 16.8 C63.5 20.5 66.4 24.2 73.2 23.2"/>
+    <path stroke="#f8fafc" stroke-width="2.95" d="M80.4 23.6 C81.6 18.2 83.6 11.4 85.4 5.6"/>
+    <path stroke="#fbbf24" stroke-width="3.25" d="M99.5 10.2 L99.5 20.6 M94.3 15.4 L104.7 15.4"/>
+  </g>
+</svg>`;
+
+(function injectTerPastelPillStyles() {
+    if (typeof document === "undefined" || document.getElementById("ter-pastel-pill-style")) return;
+    const st = document.createElement("style");
+    st.id = "ter-pastel-pill-style";
+    st.textContent = `
+        .dep-card-dest, .board-card-dest {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .ter-pastel-pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 16px;
+            padding: 0 5px 0 5.5px;
+            border-radius: 999px;
+            background: linear-gradient(135deg, rgba(31, 78, 158, 0.42), rgba(23, 56, 118, 0.34));
+            border: 1px solid rgba(125, 175, 248, 0.34);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            vertical-align: middle;
+            line-height: 1;
+            flex-shrink: 0;
+            transform: translateY(-0.5px);
+        }
+        .ter-pastel-pill .ter-pastel-svg {
+            display: block;
+            height: 11px;
+            width: auto;
+        }
+        .board-card-dest .ter-pastel-pill {
+            height: 18px;
+            padding: 0 6px;
+        }
+        .board-card-dest .ter-pastel-pill .ter-pastel-svg {
+            height: 12.5px;
+        }
+        .next-theo-cell-badge .ter-pastel-pill {
+            height: 14px;
+            padding: 0 4.5px;
+            margin-left: 4px;
+        }
+        .next-theo-cell-badge .ter-pastel-pill .ter-pastel-svg {
+            height: 9.5px;
+        }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+})();
+
+function renderTerPastelBadge(source) {
+    if (source !== "sncf_ter") return "";
+    const title = typeof escapeHtml === "function"
+        ? escapeHtml(window.TER_PASTEL_NOTICE)
+        : window.TER_PASTEL_NOTICE;
+    return `<span class="ter-pastel-pill" title="${title}" aria-label="Pastel +">${_TER_PASTEL_WORDMARK_SVG}</span>`;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadTerPastelStations();
+});

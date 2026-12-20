@@ -9,13 +9,14 @@
     <meta property="og:site_name" content="Toustéo">
     <meta property="og:title" content="{{ stop_name }} — Prochains passages en temps réel">
     <meta property="og:description" content="Consultez les prochains passages en temps réel à l'arrêt {{ stop_name }}.">
-    <meta property="og:image" content="/og.png">
+    <meta property="og:image" content="/logo.webp">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <!-- PWA & Icônes -->
     <link rel="icon" href="/logo.webp">
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#1b1642">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="/logo.webp">
@@ -102,6 +103,7 @@
             <button type="button" class="alerts-drawer-close" onclick="closeDisplayAlertsDrawer()" aria-label="Fermer">&times;</button>
         </div>
         <div class="alerts-drawer-body">
+            <div id="trafic-mode-pills" class="crowd-mode-bar trafic-mode-bar" role="group" aria-label="Mode de transport"></div>
             <div id="alert-filter-badges" class="alert-filter-bar"></div>
             <div id="alerts-container">
                 <div class="skeleton-list">

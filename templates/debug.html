@@ -131,11 +131,11 @@
       <form class="form-grid" id="dbg-form" action="/debug" method="get">
         <div>
           <label class="lbl" for="stop">2. Code de l'arrêt (rempli automatiquement)</label>
-          <input id="stop" name="stop_id" type="text" inputmode="numeric" value="SA_" placeholder="Ex. : SA_1556">
+          <input id="stop" name="stop_id" type="text" inputmode="text" value="SA_" placeholder="Ex. : SA_1556 ou 87611004">
         </div>
         <div>
           <label class="lbl" for="line">3. Ligne recherchée</label>
-          <input id="line" name="line" type="text" inputmode="numeric" placeholder="L2, 25, T1">
+          <input id="line" name="line" type="text" inputmode="text" placeholder="L2, 25, T1, TER">
         </div>
         <button type="submit" class="primary-btn" id="dbg-submit">Lancer la vérification</button>
       </form>
@@ -170,6 +170,8 @@
       function normStop(v) {
         v = (v || "").trim();
         if (!v) return "SA_";
+        if (/^87\d{6}$/.test(v)) return "StopArea:OCE" + v;
+        if (/^OCE87\d{6}$/i.test(v)) return "StopArea:" + v.toUpperCase();
         if (/^\d+$/.test(v)) return "stop_area:SA_" + v;
         if (/^SA_\d+$/i.test(v)) return "stop_area:" + v.toUpperCase();
         return v;
@@ -398,8 +400,9 @@
         const pills = ids.map(id => {
           const isZone = id.startsWith("stop_area:");
           const isQuai = id.startsWith("stop_point:");
-          const cls = isZone ? "zone" : (isQuai ? "quai" : "");
-          const tag = isZone ? "Arrêt global" : (isQuai ? "Poteau / Quai" : "Code recherché");
+          const isRail = id.startsWith("StopArea:OCE");
+          const cls = isZone ? "zone" : ((isQuai || isRail) ? "quai" : "");
+          const tag = isZone ? "Arrêt global" : (isQuai ? "Poteau / Quai" : (isRail ? "Gare SNCF / TER" : "Code recherché"));
           const info = byId[id];
           const extra = info && info.platform_code ? ` (Quai ${info.platform_code})` : "";
           return `<span class="pill"><span class="pill-type ${cls}">${tag}</span> <code>${esc(id)}${esc(extra)}</code></span>`;

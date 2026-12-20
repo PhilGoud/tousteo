@@ -143,6 +143,7 @@
                 </button>
             </div>
             <div class="fullscreen-modal-body help-modal-body">
+                <!-- ter-pastel-notice --><p class="help-ter-pastel-note"><strong>TER (périmètre Pastel +) :</strong> intégration limitée aux gares/axes éligibles autour de Toulouse ; un abonnement <strong>Pastel +</strong> actif est requis.</p>
                 <div class="help-intro">
                     <p><strong>Toustéo</strong> permet de consulter en un coup d'œil les prochains passages en temps réel, la position estimée des véhicules sur leur trajet et les alertes trafic du réseau Tisséo (Toulouse et sa métropole).</p>
                     <p>L'application fonctionne sans création de compte, ne collecte aucune donnée personnelle et mémorise automatiquement vos préférences directement sur votre appareil.</p>
@@ -337,11 +338,28 @@
                     </div>
 
                     <div class="itin-time-row">
-                        <label for="itin-time-input" class="itin-label">Départ à</label>
-                        <input type="time" id="itin-time-input" class="itin-time-input">
+                        <label for="itin-date-input" class="itin-label">Départ</label>
+                        <input type="date" id="itin-date-input" class="itin-date-input" aria-label="Date de départ">
+                        <input type="time" id="itin-time-input" class="itin-time-input" aria-label="Heure de départ">
                         <button type="button" class="btn-help-home itin-now-btn" onclick="setItineraryTimeNow()">Maintenant</button>
-                        <button type="submit" id="itin-submit-btn" class="btn-display itin-submit-btn">Rechercher</button>
                     </div>
+
+                    <div class="itin-field-group">
+                        <span class="itin-label">Réseau</span>
+                        <div id="itin-network-mode-bar" class="itin-tabs-bar itin-network-mode-bar" role="tablist" aria-label="Mode réseau itinéraire">
+                            <button type="button" id="itin-net-pastel" role="tab" aria-selected="true" class="itin-tab-btn is-active" onclick="setItineraryNetworkMode('pastel')">
+                                <span id="itin-pastel-label-slot" class="itin-net-label">Pastel</span>
+                            </button>
+                            <button type="button" id="itin-net-pastel-plus" role="tab" aria-selected="false" class="itin-tab-btn" onclick="setItineraryNetworkMode('pastel_plus')">
+                                <span id="itin-pastel-pill-slot" class="itin-net-label">Pastel+</span>
+                            </button>
+                            <button type="button" id="itin-net-lio" role="tab" aria-selected="false" class="itin-tab-btn" onclick="setItineraryNetworkMode('lio')">
+                                <span id="itin-lio-label-slot" class="itin-net-label">liO</span>
+                            </button>
+                        </div>
+                        <input type="checkbox" id="itin-include-ter-checkbox" class="hidden" aria-hidden="true" tabindex="-1">
+                    </div>
+                    <button type="submit" id="itin-submit-btn" class="btn-display itin-submit-btn">Rechercher</button>
                 </form>
 
                                 <div id="itin-strategy-bar" class="itin-tabs-bar hidden" role="tablist" aria-label="Filtre de trajets">
