@@ -1,4 +1,4 @@
-<img src="https://i.imgur.com/YnchMNr.png" alt="Icône Toustéo" width="250" /> 
+<img src="https://i.imgur.com/gKbLkej.png" alt="Icône Toustéo" width="250" /> 
 # Toustéo
 
 Application web et PWA légère permettant de consulter en temps réel les prochains passages, calculer un itinéraire, suivre les véhicules en direct et consulter l'info-trafic du réseau **Toustéo** (Toulouse et sa région), avec prise en charge multimodale **TER Pastel+ / liO** (filtrage strict SNCF TER) et **cars régionaux liO**.
