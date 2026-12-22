@@ -11,3 +11,7 @@ __pycache__/
 *.sqlite*
 sync_gtfs.log
 sync_ban_31.log
+sync_all.log
+*.log
+.sync_state/*.lock
+/tmp/release_v41_notes.md
