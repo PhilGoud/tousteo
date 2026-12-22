@@ -5246,3 +5246,249 @@ body {
 .stop-result-item .street-result-pin {
     flex-shrink: 0 !important;
 }
+
+
+
+/* --- Toustéo: pilules sous le nom si troncature extrême --- */
+.stop-result-item.is-badges-below {
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+}
+.stop-result-item.is-badges-below .stop-result-main {
+  flex: 1 1 100% !important;
+  min-width: 0;
+}
+.stop-result-item.is-badges-below .stop-badges {
+  flex: 1 1 100% !important;
+  width: 100%;
+  margin-top: 6px;
+  margin-left: 0;
+  justify-content: flex-start;
+}
+
+/* --- Toustéo: stack badges below on long/multi-badge search rows --- */
+#stop-results .stop-result-item.is-station-result.is-badges-below,
+#stop-results .stop-result-item.is-lio-stop-result,
+#stop-results .stop-result-item.is-badges-below {
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+}
+#stop-results .stop-result-item.is-lio-stop-result .stop-result-main,
+#stop-results .stop-result-item.is-badges-below .stop-result-main {
+  flex: 1 1 calc(100% - 84px) !important;
+  min-width: 0 !important;
+}
+#stop-results .stop-result-item.is-lio-stop-result .stop-badges,
+#stop-results .stop-result-item.is-badges-below .stop-badges {
+  order: 10;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  margin-top: 6px !important;
+  margin-left: 38px !important;
+  justify-content: flex-start !important;
+  flex-wrap: wrap !important;
+}
+#stop-results .stop-result-item.is-lio-stop-result .itin-fav-btn,
+#stop-results .stop-result-item.is-badges-below .itin-fav-btn {
+  order: 2;
+}
+
+/* --- next-theo-ellipsis --- */
+.next-theo-lines-box {
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+.next-theo-table {
+    width: 100%;
+    max-width: 100%;
+    border-collapse: collapse;
+}
+.next-theo-cell-badge {
+    width: 1%;
+    white-space: nowrap;
+    padding-right: 10px;
+}
+.next-theo-cell-time {
+    max-width: 0;
+    width: 99%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+}
+
+/* --- home-utility-hover-fix --- */
+#panel-search,
+.panel-search,
+#home-top-utility-bar,
+.home-top-utility-bar {
+    overflow: visible !important;
+}
+.home-top-utility-bar {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+.home-utility-icon-btn {
+    position: relative;
+    overflow: visible;
+}
+.home-utility-icon-btn:hover {
+    transform: translateY(0) !important;
+}
+
+/* --- itin-walk-transfer-and-icons --- */
+.itin-timeline .itin-tl-stop-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.itin-timeline .itin-tl-stop-txt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.25;
+}
+.itin-timeline .station-result-badge.itin-tl-mode-badge {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+.itin-timeline .station-result-badge.itin-tl-mode-badge svg {
+    width: 13px;
+    height: 13px;
+}
+.itin-tl-xfer-card::before {
+    left: -21px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+.itin-tl-xfer-walk-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 0;
+}
+.itin-tl-xfer-card.is-walk-step {
+    padding: 4px 4px 4px 0;
+}
+
+/* --- itin-selected-card-and-timeline-icons --- */
+.itin-timeline .itin-tl-stop-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.itin-timeline .itin-tl-stop-txt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.25;
+}
+.itin-timeline .itin-tl-mode-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    color: #ffffff;
+    flex-shrink: 0;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+.itin-timeline .itin-tl-mode-icon svg {
+    width: 18px;
+    height: 18px;
+}
+.itin-selected-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 16px;
+    background: linear-gradient(145deg, rgba(44, 38, 96, 0.9) 0%, rgba(28, 23, 66, 0.96) 100%);
+    border: 1px solid rgba(243, 83, 125, 0.45);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+.itin-selected-card:hover {
+    border-color: rgba(243, 83, 125, 0.78);
+    background: linear-gradient(145deg, rgba(54, 46, 114, 0.94) 0%, rgba(35, 29, 82, 0.98) 100%);
+}
+.itin-selected-card-main {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.itin-selected-card-title {
+    font-size: 0.98em;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.itin-selected-card-routes .badge {
+    font-size: 0.72em;
+    padding: 2px 7px;
+    border-radius: 7px;
+}
+.itin-selected-card-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+/* --- home-card-mode-icon --- */
+.home-card-title-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+}
+.home-card-mode-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    color: #ffffff;
+    flex-shrink: 0;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+.home-card-mode-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+/* tousteo-crowd-alert-dot */
+#btn-home-crowd-alert {
+  position: relative;
+}
+.crowd-alert-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #e11d48;
+  box-shadow: 0 0 0 2px var(--bg-surface, #111827);
+  pointer-events: none;
+  display: none;
+}
+.crowd-alert-dot.is-active {
+  display: block;
+}

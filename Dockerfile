@@ -2,7 +2,6 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# Définition du fuseau horaire
 ENV TZ="Europe/Paris"
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
@@ -14,7 +13,8 @@ RUN python3 -c "import urllib.request; urllib.request.urlretrieve('https://geo.a
 
 COPY . .
 
-RUN chmod +x /app/sync_gtfs.sh /app/sync_ban_31.sh 2>/dev/null || true
+RUN chmod +x /app/sync_gtfs.sh /app/sync_ban_31.sh /app/scripts/container_entrypoint.sh 2>/dev/null || true
 
 ENV GUNICORN_PRELOAD="1"
-CMD ["gunicorn", "--preload", "--worker-class", "gthread", "--bind", "0.0.0.0:8000", "--workers", "4", "--threads", "6", "--timeout", "60", "--keep-alive", "5", "--access-logfile", "/dev/null", "--log-level", "error", "app:app"]
+ENTRYPOINT ["/app/scripts/container_entrypoint.sh"]
+CMD ["gunicorn", "--preload", "--worker-class", "gthread", "--bind", "0.0.0.0:8000", "--workers", "4", "--threads", "6", "--max-requests", "4000", "--max-requests-jitter", "400", "--timeout", "60", "--graceful-timeout", "25", "--keep-alive", "5", "--access-logfile", "/dev/null", "--log-level", "error", "app:app"]

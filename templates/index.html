@@ -5,23 +5,23 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Toustéo — Horaires de Bus en Temps Réel</title>
-    <meta name="description" content="Consultez les horaires et l'info-trafic du réseau Toustéo à Toulouse en temps réel sur votre mobile.">
+    <meta name="description" content="Consultez les horaires et l'info-trafic du réseau Tisséo - liO - TER à Toulouse en temps réel sur votre mobile.">
     <!-- Balises OpenGraph -->
     <meta property="og:site_name" content="Toustéo">
     <meta property="og:title" content="Toustéo — Horaires en Temps Réel">
-    <meta property="og:description" content="Horaires et Info-Trafic en temps réel pour le réseau Tisséo.">
-    <meta property="og:image" content="/logo.webp">
+    <meta property="og:description" content="L'app open-source des transports toulousains et périphériques">
+    <meta property="og:image" content="/logo.webp?v=v1797932381">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <!-- PWA & Icônes -->
-    <link rel="icon" href="/logo.webp">
-    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/logo.webp?v=v1797932381">
+    <link rel="manifest" href="/manifest.json?v=v1797932381">
     <meta name="theme-color" content="#1b1642">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="/logo.webp">
-    <link rel="stylesheet" href="/style.css?v=v1797553403">
+    <link rel="apple-touch-icon" href="/logo.webp?v=v1797932381">
+    <link rel="stylesheet" href="/style.css?v=v1797932381">
 </head>
 
 <body data-page="index" data-server-updated-at="{{ server_updated_at }}" data-gotify-enabled="{{ '1' if gotify_enabled else '0' }}">
@@ -54,9 +54,6 @@
                     <button type="button" class="btn-header-circle" onclick="clearStopSelection()" title="Retour à l'accueil" aria-label="Retour à l'accueil">
                         <span data-ui-icon="back" data-icon-size="18" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
                     </button>
-                    <button type="button" id="btn-header-help" class="btn-header-circle" onclick="openHelpModal()" title="Aide et fonctionnement" aria-label="Aide et fonctionnement">
-                        <span data-ui-icon="help" data-icon-size="18" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
-                    </button>
                 </div>
 
                 <div class="stop-header-center">
@@ -65,11 +62,11 @@
                 </div>
 
                 <div class="header-actions-right">
+                    <button type="button" id="btn-header-map" class="btn-header-circle" onclick="openCurrentStopInMaps()" title="Voir l'arrêt sur la carte" aria-label="Voir l'arrêt sur la carte">
+                        <span data-ui-icon="map" data-icon-size="18" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
+                    </button>
                     <button type="button" id="btn-header-fav" class="btn-header-circle btn-fav-toggle" onclick="toggleCurrentStopFavorite()" title="Ajouter aux favoris" aria-label="Ajouter aux favoris">
                         <span data-ui-icon="star" data-icon-size="18" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
-                    </button>
-                    <button type="button" id="btn-header-search" class="btn-header-circle" onclick="reopenStopSearch()" title="Rechercher un autre arrêt" aria-label="Rechercher un autre arrêt">
-                        <span data-ui-icon="search" data-icon-size="18" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
                     </button>
                 </div>
             </div>
@@ -88,15 +85,15 @@
 
             <!-- Identité visuelle sur l'écran d'accueil -->
             <div id="empty-state-brand" class="empty-state-brand home-brand--banner">
-                <img src="/home-logo.webp" alt="Toustéo" class="home-logo-banner" decoding="async">
+                <img src="/home-logo.webp?v=v1797932381" alt="Toustéo" class="home-logo-banner" decoding="async">
                 <h1 class="sr-only">Toustéo</h1>
-                <p class="home-app-subtitle">L'app communautaire des transports toulousains</p>
+                <p class="home-app-subtitle">Application open-source pour les transports toulousains et périphériques</p>
             </div>
 
             <!-- Barre de recherche -->
             <div class="filter-group" id="stop-search-box">
                 <span data-ui-icon="search" data-icon-size="18" data-icon-class="search-input-lead-icon" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
-                <label for="stop-search-input" class="visually-hidden" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;">Chercher un arrêt ou une rue</label>
+                <label for="stop-search-input" class="visually-hidden" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;">Chercher un arrêt, une rue ou une gare</label>
                 <input type="text" id="stop-search-input" placeholder="Chercher un arrêt ou une rue" autocomplete="off" oninput="searchStops()" onkeydown="handleStopSearchKeydown(event)">
                 <button type="button" id="nearby-search-btn" class="nearby-input-btn" onclick="openNearbyModal()" title="Arrêts à proximité" aria-label="Arrêts à proximité">
                     <span data-ui-icon="pin" data-icon-size="16" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
@@ -143,14 +140,25 @@
                 </button>
             </div>
             <div class="fullscreen-modal-body help-modal-body">
-                <!-- ter-pastel-notice --><p class="help-ter-pastel-note"><strong>TER (périmètre Pastel +) :</strong> intégration limitée aux gares/axes éligibles autour de Toulouse ; un abonnement <strong>Pastel +</strong> actif est requis.</p>
                 <div class="help-intro">
-                    <p><strong>Toustéo</strong> permet de consulter en un coup d'œil les prochains passages en temps réel, la position estimée des véhicules sur leur trajet et les alertes trafic du réseau Tisséo (Toulouse et sa métropole).</p>
+                    <p><strong>Toustéo</strong> permet de consulter en un coup d'œil les prochains passages en temps réel et théoriques, la position estimée des véhicules sur leur trajet et les alertes trafic autour de Toulouse, avec les liaisons TER et cars liO en correspondance.</p>
                     <p>L'application fonctionne sans création de compte, ne collecte aucune donnée personnelle et mémorise automatiquement vos préférences directement sur votre appareil.</p>
-                    <p><small>Projet personnel et indépendant de <a href="https://goud.so" target="_blank" rel="noopener noreferrer">Phil_Goud</a> basé sur les API publiques open data. Tisséo est la marque commerciale du réseau de transports en commun de Toulouse et sa région ; ce site n'est pas lié à cette entreprise.</small></p>
+                    <p><small>Projet personnel et indépendant de <a href="https://goud.so" target="_blank" rel="noopener noreferrer">Phil_Goud</a> basé sur les API publiques open data. Tisséo, SNCF / TER et liO sont des marques de leurs ayants droit respectifs ; ce site n'est pas lié à ces organismes.</small></p>
                 </div>
 
                 <details class="help-accordion" open>
+                    <summary>
+                        <div>
+                            <span>Périmètre (Tisséo, TER &amp; cars liO)</span>
+                        </div>
+                    </summary>
+                    <div class="details-content">
+                        <p><strong>Réseau principal :</strong> horaires temps réel, info-trafic et suivi de ligne sur le réseau <strong>Tisséo</strong> (métro, tram, téléphérique et bus).</p>
+                        <p><strong>TER et cars liO :</strong> le périmètre couvre les lignes <strong>TER</strong> et <strong>liO</strong> en liaison avec le réseau Tisséo (gares, pôles d'échanges et axes en correspondance, y compris les passages théoriques quand aucun départ temps réel n'est disponible). Selon l'axe ou la gare, un titre ou abonnement adapté (ex. <strong>Pastel +</strong> sur les zones éligibles) peut être requis.</p>
+                    </div>
+                </details>
+
+                <details class="help-accordion">
                     <summary>
                         <div>
                             <span>1. Rechercher un arrêt ou se localiser</span>
@@ -170,7 +178,7 @@
                         </div>
                     </summary>
                     <div class="details-content">
-                        <p>Sous le nom de l'arrêt sélectionné apparaissent tous les badges des lignes qui y passent. Chaque badge fonctionne par appuis successifs :</p>
+                        <p>Sous le nom de l'arrêt sélectionné apparaissent les badges des lignes desservant l'arrêt (Tisséo, TER ou liO selon le point d'arrêt). Chaque badge fonctionne par appuis successifs :</p>
                         <ul>
                             <li><strong>1<sup>er</sup> clic (1x) :</strong> affiche uniquement les passages de cette ligne, <strong>tous sens confondus</strong>.</li>
                             <li><strong>2<sup>e</sup> clic (2x) :</strong> restreint l'affichage à la <strong>1<sup>re</sup> direction</strong> (le badge s'étend pour afficher <code>Ligne | → Destination 1</code>).</li>
@@ -228,7 +236,7 @@
                         </div>
                     </summary>
                     <div class="details-content">
-                        <p>Le panneau <strong>Info-Trafic</strong> recense les perturbations, travaux et déviations en cours sur l'ensemble du réseau Tisséo.</p>
+                        <p>Le panneau <strong>Info-Trafic</strong> recense les perturbations, travaux et déviations en cours sur le réseau Tisséo (ainsi que les signalements communautaires).</p>
                         <p>Dès que vous sélectionnez un arrêt, les alertes sont <strong>automatiquement filtrées</strong> sur les lignes qui le desservent. Vous pouvez à tout moment toucher les badges de lignes en haut du panneau Info-Trafic (y compris <strong>Global</strong>) pour ajouter ou retirer des lignes, puis cliquer sur une alerte pour en lire le détail complet.</p>
                     </div>
                 </details>
@@ -240,7 +248,7 @@
                         </div>
                     </summary>
                     <div class="details-content">
-                        <p><strong>Mode Panneau :</strong> à droite de la barre de filtres d'un arrêt, l'icône d'<strong>écran d'affichage</strong> ouvre la vue grand format (<code>/display</code>) avec horloge temps réel, actualisation toutes les 30 secondes et bandeau d'info-trafic défilant.</p>
+                        <p><strong>Mode Panneau :</strong> à droite de la barre de filtres d'un arrêt, l'icône d'<strong>écran d'affichage</strong> ouvre la vue grand format (<code>/display</code>) avec horloge temps réel, actualisation régulière et bandeau d'info-trafic défilant.</p>
                         <p><strong>Liens partageables :</strong> l'adresse dans la barre de navigation se met à jour en temps réel (<code>?stop_id=...&amp;lines=...</code>) pour partager une vue déjà filtrée.</p>
                         <p><strong>Installation PWA :</strong> depuis le menu de votre navigateur (<em>« Ajouter à l'écran d'accueil »</em> sur mobile ou <em>« Installer »</em> sur ordinateur), ajoutez Toustéo comme application plein écran.</p>
                     </div>
@@ -310,9 +318,25 @@
             </div>
             <div class="fullscreen-modal-body itin-modal-body">
                 <form id="itinerary-form" class="itin-form" onsubmit="runItinerarySearch(event)">
+                    <div class="itin-field-group itin-field-network">
+                        <span class="itin-label">Réseau</span>
+                        <div id="itin-network-mode-bar" class="itin-tabs-bar itin-network-mode-bar" role="tablist" aria-label="Mode réseau itinéraire">
+                            <button type="button" id="itin-net-pastel" role="tab" aria-selected="true" class="itin-tab-btn is-active" onclick="setItineraryNetworkMode('pastel')">
+                                <span id="itin-pastel-label-slot" class="itin-net-label">Pastel</span>
+                            </button>
+                            <button type="button" id="itin-net-pastel-plus" role="tab" aria-selected="false" class="itin-tab-btn" onclick="setItineraryNetworkMode('pastel_plus')">
+                                <span id="itin-pastel-pill-slot" class="itin-net-label">Pastel+</span>
+                            </button>
+                            <button type="button" id="itin-net-lio" role="tab" aria-selected="false" class="itin-tab-btn" onclick="setItineraryNetworkMode('lio')">
+                                <span id="itin-lio-label-slot" class="itin-net-label">liO</span>
+                            </button>
+                        </div>
+                        <input type="checkbox" id="itin-include-ter-checkbox" class="hidden" aria-hidden="true" tabindex="-1">
+                    </div>
+
                     <div class="itin-field-group itin-field-from">
                         <label for="itin-from-input" class="itin-label">Départ</label>
-                        <div class="filter-group itin-search-box">
+                        <div id="itin-from-search-box" class="filter-group itin-search-box">
                             <span data-ui-icon="search" data-icon-size="18" data-icon-class="search-input-lead-icon" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
                             <input type="text" id="itin-from-input" placeholder="Arrêt ou rue de départ" autocomplete="off" onfocus="onItineraryStopInput('from', event)" oninput="onItineraryStopInput('from', event)">
                             <button type="button" id="itin-nearby-btn" class="nearby-input-btn" onclick="locateItineraryDeparture()" title="Arrêts à proximité" aria-label="Arrêts à proximité">
@@ -327,7 +351,7 @@
 
                     <div class="itin-field-group itin-field-to">
                         <label for="itin-to-input" class="itin-label">Arrivée</label>
-                        <div class="filter-group itin-search-box">
+                        <div id="itin-to-search-box" class="filter-group itin-search-box">
                             <span data-ui-icon="search" data-icon-size="18" data-icon-class="search-input-lead-icon" style="display:inline-flex;align-items:center;line-height:0;pointer-events:none;"></span>
                             <input type="text" id="itin-to-input" placeholder="Arrêt ou rue d'arrivée" autocomplete="off" onfocus="onItineraryStopInput('to', event)" oninput="onItineraryStopInput('to', event)">
                             <button type="button" id="itin-clear-to" class="clear-input-btn" onclick="clearItineraryStopInput('to')" style="display: none;" aria-label="Effacer l'arrivée">
@@ -344,21 +368,6 @@
                         <button type="button" class="btn-help-home itin-now-btn" onclick="setItineraryTimeNow()">Maintenant</button>
                     </div>
 
-                    <div class="itin-field-group">
-                        <span class="itin-label">Réseau</span>
-                        <div id="itin-network-mode-bar" class="itin-tabs-bar itin-network-mode-bar" role="tablist" aria-label="Mode réseau itinéraire">
-                            <button type="button" id="itin-net-pastel" role="tab" aria-selected="true" class="itin-tab-btn is-active" onclick="setItineraryNetworkMode('pastel')">
-                                <span id="itin-pastel-label-slot" class="itin-net-label">Pastel</span>
-                            </button>
-                            <button type="button" id="itin-net-pastel-plus" role="tab" aria-selected="false" class="itin-tab-btn" onclick="setItineraryNetworkMode('pastel_plus')">
-                                <span id="itin-pastel-pill-slot" class="itin-net-label">Pastel+</span>
-                            </button>
-                            <button type="button" id="itin-net-lio" role="tab" aria-selected="false" class="itin-tab-btn" onclick="setItineraryNetworkMode('lio')">
-                                <span id="itin-lio-label-slot" class="itin-net-label">liO</span>
-                            </button>
-                        </div>
-                        <input type="checkbox" id="itin-include-ter-checkbox" class="hidden" aria-hidden="true" tabindex="-1">
-                    </div>
                     <button type="submit" id="itin-submit-btn" class="btn-display itin-submit-btn">Rechercher</button>
                 </form>
 
@@ -503,7 +512,7 @@
         </div>
     </div>
 
-    <script src="/script.js?v=v1797553403"></script>
+    <script src="/script.js?v=v1797932381"></script>
 </body>
 
 </html>

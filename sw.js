@@ -1,20 +1,30 @@
 // lowNetworkTimeout : bascule vite sur le cache en cas de réseau lent ou instable
+const SW_VER = 'v1797932381';
+const CACHE_NAME = `tousteo-${SW_VER}`;
+
+const ASSETS = [
+    '/',
+    `/style.css?v=${SW_VER}`,
+    `/script.js?v=${SW_VER}`,
+    `/logo.webp?v=${SW_VER}`,
+    `/manifest.json?v=${SW_VER}`,
+    `/home-logo.webp?v=${SW_VER}`
+];
+
 function fetchWithTimeout(request, timeoutMs = 3500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(request, { signal: controller.signal, cache: request.mode === 'navigate' ? 'no-store' : 'default' })
-    .finally(() => clearTimeout(timer));
-}
+  const url = new URL(request.url);
+  const isAssetOrManifest =
+    request.mode === 'navigate' ||
+    url.pathname === '/manifest.json' ||
+    /\.(webp|png|jpe?g|css|js)$/i.test(url.pathname);
 
-const CACHE_NAME = 'tousteo-v32';
-const ASSETS = [
-    '/',
-    '/style.css?v=v1797468807',
-    '/script.js?v=v1797468807',
-    '/logo.webp',
-    '/manifest.json',
-  '/home-logo.webp'
-];
+  return fetch(request, {
+    signal: controller.signal,
+    cache: isAssetOrManifest ? 'no-store' : 'default'
+  }).finally(() => clearTimeout(timer));
+}
 
 self.addEventListener('install', (event) => {
     self.skipWaiting();
@@ -36,8 +46,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
+    if (event.request.method !== 'GET') return;
     event.respondWith(
         fetchWithTimeout(event.request, event.request.mode === 'navigate' ? 3500 : 5000)
-            .catch(() => caches.match(event.request))
+            .catch(() => caches.match(event.request, { ignoreSearch: true }))
     );
 });

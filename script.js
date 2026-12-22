@@ -15,7 +15,8 @@ const _UI_ICONS_SVG = {
     bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
     zen: '<path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>',
     ban: '<circle cx="12" cy="12" r="9"/><line x1="6" y1="18" x2="18" y2="6"/>',
-    pmr: '<circle cx="11" cy="5" r="2"/><path d="M11 7l1.5 6h4.5l2 5"/><path d="M12.5 13H9.5"/><path d="M7.5 11.5a5.5 5.5 0 1 0 7.2 5.2"/>'
+    pmr: '<circle cx="11" cy="5" r="2"/><path d="M11 7l1.5 6h4.5l2 5"/><path d="M12.5 13H9.5"/><path d="M7.5 11.5a5.5 5.5 0 1 0 7.2 5.2"/>',
+    map: '<polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>'
 };
 
 function renderUiIconSvg(name, size = 18, extraClass = '') {
@@ -218,53 +219,17 @@ function cacheRoutesMetadata(routes) {
     updateSavedState({ routes_meta: meta });
 }
 
-function syncRouteDirections(routes, schedules = []) {
-    if (Array.isArray(routes)) {
-        routes.forEach(r => {
-            const label = r.route_short_name || '';
-            if (!label) return;
-            const dirs = Array.isArray(r.directions)
-                ? r.directions.filter(d => d && d.dir_key !== undefined && d.label)
-                : [];
-            routeDirectionsMap.set(label, dirs.slice(0, 2));
-        });
-        cacheRoutesMetadata(routes);
-    }
-
-    if (Array.isArray(schedules) && schedules.length > 0) {
-        const liveByRoute = new Map();
-        schedules.forEach(s => {
-            const rName = s.route_name || '';
-            if (!rName) return;
-            const existing = routeDirectionsMap.get(rName) || [];
-            if (existing.length >= 2) return;
-
-            const dirKey = (s.direction_id !== undefined && s.direction_id !== null && String(s.direction_id).trim() !== '')
-                ? String(s.direction_id).trim()
-                : (s.last_stop_name || '').trim();
-            const dirLabel = (s.last_stop_name || '').trim();
-            if (!dirKey || !dirLabel) return;
-
-            if (!liveByRoute.has(rName)) liveByRoute.set(rName, new Map());
-            const rMap = liveByRoute.get(rName);
-            if (!rMap.has(dirKey)) {
-                rMap.set(dirKey, dirLabel);
-            }
-        });
-
-        liveByRoute.forEach((dMap, rName) => {
-            const existing = routeDirectionsMap.get(rName) || [];
-            if (existing.length < 2 && dMap.size > existing.length) {
-                const merged = [...existing];
-                dMap.forEach((lbl, k) => {
-                    if (!merged.some(m => m.dir_key === k) && merged.length < 2) {
-                        merged.push({ dir_key: k, label: lbl });
-                    }
-                });
-                routeDirectionsMap.set(rName, merged);
-            }
-        });
-    }
+function syncRouteDirections(routes) {
+    if (!Array.isArray(routes)) return;
+    routes.forEach(r => {
+        const label = r.route_short_name || '';
+        if (!label) return;
+        const dirs = Array.isArray(r.directions)
+            ? r.directions.filter(d => d && d.dir_key !== undefined && d.label)
+            : [];
+        routeDirectionsMap.set(label, dirs.slice(0, 2));
+    });
+    cacheRoutesMetadata(routes);
 }
 
 function serializeRouteFilters() {
@@ -437,6 +402,15 @@ window.toggleFavoritePreset = function(stopId, stopName, linesParam, event, quai
     renderHomeScreen();
 };
 
+function triggerActiveStopBoardRefresh() {
+    const isDisplay = document.body && document.body.dataset && document.body.dataset.page === 'display';
+    if (isDisplay && typeof fetchSchedulesDisplay === 'function') {
+        fetchSchedulesDisplay();
+    } else if (currentFilteredStopId && typeof refreshActiveIndexSchedules === 'function') {
+        refreshActiveIndexSchedules({ fromFilterToggle: true });
+    }
+}
+
 window.toggleRouteFilter = function(routeName) {
     const dirs = routeDirectionsMap.get(routeName) || [];
     const current = selectedRouteFilters.get(routeName);
@@ -464,38 +438,14 @@ window.toggleRouteFilter = function(routeName) {
 
     visibleSchedulesLimit = INITIAL_SCHEDULES_LIMIT;
     window._allowFilterStagger = false;
-    applyRouteFilter({ skipReveal: true });
-    if (currentFilteredStopId && typeof refreshActiveIndexSchedules === 'function') {
-        clearTimeout(window._toggleBoardSyncTimer);
-        window._toggleBoardSyncTimer = setTimeout(() => {
-            refreshActiveIndexSchedules({ fromFilterToggle: true });
-        }, 60);
-    }
+    applyRouteFilter();
+    triggerActiveStopBoardRefresh();
 };
 
 window.showMoreSchedules = function() {
     visibleSchedulesLimit = Math.min(MAX_VISIBLE_SCHEDULES, visibleSchedulesLimit + 10);
-    applyRouteFilter();
+    triggerActiveStopBoardRefresh();
 };
-
-function scheduleMatchesFilterMap(s, filterMap) {
-    if (!filterMap || filterMap.size === 0) return true;
-    const route = s.route_name || '';
-    const mode = filterMap.get(route);
-    if (!mode) return false;
-    if (mode === 'all') return true;
-
-    const rowDir = (s.direction_id !== undefined && s.direction_id !== null) ? String(s.direction_id).trim() : '';
-    const rowDest = (s.last_stop_name || '').toLowerCase();
-    const saved = getSavedState();
-    const dirs = (saved.routes_meta && saved.routes_meta[route] && saved.routes_meta[route].dirs) || {};
-    const targetLabel = (dirs[mode] || mode).toLowerCase();
-
-    if (rowDir !== '') {
-        return (rowDir === mode) || (dirs[mode] && rowDest === targetLabel);
-    }
-    return rowDest.includes(targetLabel);
-}
 
 let currentStopQuais = []; // liste de 2 stop_id si l'arrêt a exactement 2 quais
 let selectedQuaiMode = 'all'; // 'all' (<->), 'q0' (->), 'q1' (<-)
@@ -570,6 +520,7 @@ function cycleQuaiFilter() {
     updateQuaiButtonsUI();
     applyRouteFilter();
     updateDisplayLinksWithQuai();
+    triggerActiveStopBoardRefresh();
 }
 
 function updateQuaiButtonsUI() {
@@ -636,15 +587,6 @@ function renderQuaiCycleButtonHtml() {
     return `<button type="button" class="btn-quai-cycle${activeCls}" data-quai-mode="${selectedQuaiMode}"${displayStyle} onclick="cycleQuaiFilter()" title="Filtrer par quai (${sym})" aria-label="Filtrer par quai">${renderQuaiIconSvg(selectedQuaiMode)}</button>`;
 }
 
-function _updateEmptyFilterCardTheo(emptyEl, stopId, visibleList) {
-    if (!emptyEl) return;
-    const sid = stopId || (typeof currentFilteredStopId !== 'undefined' && currentFilteredStopId) || (document.body.dataset.stopId || '');
-    const theoHtml = (typeof renderMissingLinesNextPassageHtml === 'function' && sid)
-        ? renderMissingLinesNextPassageHtml(sid, visibleList || [])
-        : '';
-    emptyEl.innerHTML = '<div>Aucun passage prévu pour cette sélection.</div>' + theoHtml;
-}
-
 function withPreservedScroll(anchorEl, mutateFn) {
     if (typeof mutateFn !== 'function') return;
     const prevWinY = window.scrollY || window.pageYOffset || 0;
@@ -685,18 +627,10 @@ function withPreservedScroll(anchorEl, mutateFn) {
     }
 }
 
-function syncTheoreticalFooterInContainer(listContainer, stopId) {
+function syncTheoreticalFooterInContainer(listContainer, missingTheoList) {
     if (!listContainer) return;
     const parentScope = listContainer.parentElement || listContainer;
-
-    const visibleRoutes = [];
-    listContainer.querySelectorAll('[data-route]').forEach(card => {
-        if (card.classList.contains('filter-badge')) return;
-        if (card.style.display !== 'none') {
-            visibleRoutes.push(card.dataset.route || '');
-        }
-    });
-    const html = renderMissingLinesNextPassageHtml(stopId, visibleRoutes);
+    const html = renderTheoreticalBoxHtml(missingTheoList);
     const existingBoxes = Array.from(parentScope.querySelectorAll('.next-theo-lines-box'));
 
     if (!html) {
@@ -741,12 +675,59 @@ function syncTheoreticalFooterInContainer(listContainer, stopId) {
     anchorAfter.insertAdjacentHTML('afterend', html);
 }
 
-let _filterSyncDepth = 0;
-function applyRouteFilter(opts = {}) {
-    const skipReveal = Boolean(opts && opts.skipReveal);
+function renderBoardListState(listContainer, schedules, missingTheo, isBoard = false) {
+    if (!listContainer) return;
+    const hasFilter = selectedRouteFilters.size > 0 || (selectedQuaiMode === 'q0' || selectedQuaiMode === 'q1');
+    const cardSelector = isBoard ? '.board-card' : '.departure-card';
+    const theoArr = Array.isArray(missingTheo) ? missingTheo : [];
+    const hasSchedules = Array.isArray(schedules) && schedules.length > 0;
+
+    if (isBoard) {
+        const colsHead = listContainer.closest('.board-body')?.querySelector('.board-columns-head');
+        if (colsHead) colsHead.style.display = hasSchedules ? '' : 'none';
+    }
+
+    if (!hasSchedules) {
+        listContainer.querySelectorAll(cardSelector).forEach(el => el.remove());
+        listContainer.querySelectorAll('.skeleton-list').forEach(el => el.remove());
+        let emptyMsg = listContainer.querySelector('.filter-empty-card');
+        if (!emptyMsg) {
+            emptyMsg = document.createElement('div');
+            emptyMsg.className = 'filter-empty-card';
+            emptyMsg.style.cssText = `text-align: center; color: var(--text-muted); padding: ${isBoard ? '24px 20px' : '24px 16px'}; background: rgba(255,255,255,0.04); border-radius: 16px; animation: fadeIn 0.2s ease-out;`;
+            listContainer.appendChild(emptyMsg);
+        }
+        if (theoArr.length > 0) {
+            const lbl = emptyMsg.querySelector('.filter-empty-label');
+            if (lbl) lbl.remove();
+            emptyMsg.style.paddingTop = '12px';
+            syncTheoreticalFooterInContainer(listContainer, theoArr);
+        } else {
+            syncTheoreticalFooterInContainer(listContainer, []);
+            emptyMsg.style.paddingTop = '24px';
+            const txt = hasFilter
+                ? 'Aucun passage prévu pour cette sélection.'
+                : (isBoard ? 'Aucun passage prévu pour le moment.' : 'Aucun passage prévu à cet arrêt dans les prochaines heures.');
+            emptyMsg.innerHTML = `<div class="filter-empty-label">${txt}</div>`;
+        }
+        return;
+    }
+
+    const emptyMsg = listContainer.querySelector('.filter-empty-card');
+    if (emptyMsg) emptyMsg.remove();
+
+    const synced = smartSyncDepartureCards(listContainer, schedules, isBoard, theoArr);
+    if (!synced) {
+        withPreservedScroll(listContainer, () => {
+            listContainer.innerHTML = schedules.map((s, i) => buildDepartureCardHtml(s, i, isBoard)).join('');
+            syncTheoreticalFooterInContainer(listContainer, theoArr);
+        });
+    }
+}
+
+function applyRouteFilter() {
     const hasFilter = selectedRouteFilters.size > 0;
     const isDisplay = document.body.dataset.page === 'display';
-    const limit = Number.MAX_SAFE_INTEGER;
 
     document.querySelectorAll('#stop-schedule-container .badge.filter-badge, #display-stop-badges .badge.filter-badge').forEach(badge => {
         const route = badge.dataset.route;
@@ -790,102 +771,6 @@ function applyRouteFilter(opts = {}) {
         }
     });
 
-    const listContainer = document.querySelector('#stop-schedule-container .departures-cards-list, #schedules-body');
-    if (listContainer) {
-        listContainer.setAttribute('data-filter-anim', 'off');
-        clearTimeout(listContainer._filterAnimTimer);
-        listContainer._filterAnimTimer = setTimeout(() => {
-            if (listContainer && listContainer.isConnected) {
-                listContainer.removeAttribute('data-filter-anim');
-            }
-        }, 260);
-        const cards = listContainer.querySelectorAll('[data-route]');
-        if (cards.length > 0) {
-            let totalMatching = 0;
-            let visibleCount = 0;
-            window._newlyRevealedCount = 0;
-            const activeQuaiId = getActiveQuaiStopId();
-            cards.forEach(card => {
-                const route = card.dataset.route;
-                const cardStopId = (card.dataset.stopId || '').trim();
-                const filterMode = selectedRouteFilters.get(route);
-                let match = false;
-
-                if (activeQuaiId && card.dataset.source !== 'sncf_ter' && cardStopId !== activeQuaiId) {
-                    card.style.display = 'none';
-                    return;
-                }
-
-                if (!hasFilter) {
-                    match = true;
-                } else if (filterMode) {
-                    if (filterMode === 'all') {
-                        match = true;
-                    } else {
-                        const rowDir = (card.dataset.dir || '').trim();
-                        const rowDest = (card.dataset.dest || '').toLowerCase();
-                        const dirs = routeDirectionsMap.get(route) || [];
-                        const dirObj = dirs.find(d => d.dir_key === filterMode);
-
-                        if (rowDir !== '') {
-                            match = (rowDir === filterMode) || (dirObj && rowDest === dirObj.label.toLowerCase());
-                        } else {
-                            const targetLabel = (dirObj ? dirObj.label : filterMode).toLowerCase();
-                            match = rowDest.includes(targetLabel);
-                        }
-                    }
-                }
-
-                if (match) {
-                    totalMatching++;
-                    if (visibleCount < limit) {
-                        const wasHidden = card.style.display === 'none';
-                        card.style.display = '';
-                        card.style.setProperty('--stagger-idx', String(Math.min(visibleCount, 10)));
-                        card.classList.remove('is-revealing-more');
-                        card.style.removeProperty('--reveal-delay');
-                        if (wasHidden && !skipReveal && !prefersReducedMotion() && window._allowFilterStagger) {
-                            if (typeof window._newlyRevealedCount !== 'number') window._newlyRevealedCount = 0;
-                            const delayMs = Math.min(window._newlyRevealedCount, 2) * 25;
-                            window._newlyRevealedCount++;
-                            card.style.setProperty('--reveal-delay', `${delayMs}ms`);
-                            card.classList.add('is-revealing-more');
-                        }
-                        visibleCount++;
-                    } else {
-                        card.style.display = 'none';
-                    }
-                } else {
-                    card.style.display = 'none';
-                }
-            });
-
-            let emptyMsg = listContainer.querySelector('.filter-empty-card');
-            if (visibleCount === 0) {
-                if (!emptyMsg) {
-                    emptyMsg = document.createElement('div');
-                    emptyMsg.className = 'filter-empty-card';
-                    emptyMsg.style.cssText = 'text-align: center; color: var(--text-muted); padding: 24px 16px; background: rgba(255,255,255,0.04); border-radius: 16px; animation: fadeIn 0.2s ease-out;';
-                    listContainer.appendChild(emptyMsg);
-                }
-                emptyMsg.innerHTML = '<div class="filter-empty-label">Aucun passage prévu pour cette sélection.</div>';
-            } else if (emptyMsg) {
-                emptyMsg.remove();
-            }
-            const _activeSid = isDisplay ? (document.body.dataset.stopId || '') : (typeof currentFilteredStopId !== 'undefined' ? currentFilteredStopId : '');
-            syncTheoreticalFooterInContainer(listContainer, _activeSid);
-            if (visibleCount === 0 && listContainer.querySelector('.next-theo-lines-box')) {
-                const _curEmpty = listContainer.querySelector('.filter-empty-card');
-                const _lbl = _curEmpty && _curEmpty.querySelector('.filter-empty-label');
-                if (_lbl) _lbl.remove();
-                if (_curEmpty) _curEmpty.style.paddingTop = '12px';
-            }
-
-            const moreContainer = document.getElementById('schedules-more-container');
-            if (moreContainer) moreContainer.innerHTML = '';
-        }
-    }
-
     const linesParam = serializeRouteFilters();
     updateURLParam('lines', linesParam);
 
@@ -927,8 +812,11 @@ function applyRouteFilter(opts = {}) {
         }
         const displayBtn = document.querySelector('.btn-display-icon');
         if (displayBtn && currentFilteredStopId) {
-            const baseHref = `/display/${currentFilteredStopId}`;
-            displayBtn.href = linesParam ? `${baseHref}?lines=${encodeURIComponent(linesParam)}` : baseHref;
+            const qParam = getCurrentActiveQuaiParam();
+            const url = new URL(`/display/${currentFilteredStopId}`, window.location.origin);
+            if (linesParam) url.searchParams.set('lines', linesParam);
+            if (qParam) url.searchParams.set('quai', qParam);
+            displayBtn.href = url.pathname + url.search;
         }
     }
 }
@@ -1053,13 +941,11 @@ function renderSkeleton(lines = 4) {
 }
 
 
-const _BOARD_MISSING_THEO_MEM = new Map();
-
 function _buildStopBoardUrl(stopId, limit = 120) {
     const params = new URLSearchParams();
     const linesParam = (typeof serializeRouteFilters === 'function') ? serializeRouteFilters() : null;
     if (linesParam) params.set('lines', linesParam);
-    const quaiParam = (typeof getCurrentActiveQuaiParam === 'function') ? getCurrentActiveQuaiParam() : null;
+    const quaiParam = (selectedQuaiMode === 'q0' || selectedQuaiMode === 'q1') ? selectedQuaiMode : null;
     if (quaiParam) params.set('quai', quaiParam);
     params.set('limit', String(limit));
     return `/api/stop_board/${encodeURIComponent(stopId)}?${params.toString()}`;
@@ -1079,20 +965,16 @@ async function fetchStopBoardData(stopId, limit = 120) {
     if (seq !== _STOP_BOARD_SEQ) return null;
     if (typeof syncServerUpdatedAt === 'function') syncServerUpdatedAt(res);
     if (typeof syncStopQuaisFromHeader === 'function') syncStopQuaisFromHeader(res);
-    if (typeof syncNextTheoreticalFromHeader === 'function') syncNextTheoreticalFromHeader(res, stopId);
     if (!res.ok) {
         return { ok: false, status: res.status, schedules: [], routes: [], missing_theoretical: [], commune: '' };
     }
     const data = await res.json();
-    const missing = Array.isArray(data && data.missing_theoretical) ? data.missing_theoretical : [];
-    _BOARD_MISSING_THEO_MEM.set(stopId, missing);
-    if (typeof _NEXT_THEO_MEM !== 'undefined' && Array.isArray(data && data.theoretical_next)) {
-        _NEXT_THEO_MEM.set(stopId, data.theoretical_next);
+    if (seq !== _STOP_BOARD_SEQ) return null;
+    if (Array.isArray(data && data.quais) && data.quais.length === 2) {
+        currentStopQuais = data.quais;
     }
     return data;
 }
-
-
 
 const TOUSTEO_BOARD_ICON_SVG = `<svg class="tousteo-board-svg" viewBox="0 0 32 24" width="32" height="24" aria-hidden="true">
     <rect x="1.5" y="1.5" width="29" height="21" fill="#f7c815" stroke="#1b264f" stroke-width="1.3"></rect>
@@ -1328,318 +1210,19 @@ function escapeHtml(val) {
         .replace(/'/g, '&#39;');
 }
 
-const _NEXT_THEO_CACHE_KEY = 'tousteo_nano_next_theo_v1';
-const _NEXT_THEO_MEM = new Map();
-
-function syncNextTheoreticalFromHeader(res, stopId) {
-    if (!res || !stopId) return;
-    try {
-        const rawHdr = res.headers && res.headers.get('X-Next-Theoretical');
-        if (!rawHdr) return;
-        const parsed = JSON.parse(decodeURIComponent(rawHdr));
-        if (Array.isArray(parsed)) {
-            const normalized = parsed.map(it => {
-                if (!it || typeof it !== 'object') return it;
-                return {
-                    route_name: it.route_name || it.r || '',
-                    route_color: it.route_color || it.c || 'e36c0a',
-                    route_text_color: it.route_text_color || it.t || 'ffffff',
-                    time_hm: it.time_hm || it.h || '',
-                    delayed: Boolean(it.delayed || it.dl),
-                    next_day: Boolean(it.next_day || it.nd),
-                    dir: it.dir || it.d || it.direction || it.headsign || it.last_stop_name || '',
-                };
-            });
-            _NEXT_THEO_MEM.set(stopId, normalized);
-            const store = _readJsonStorage(_NEXT_THEO_CACHE_KEY, {});
-            store[stopId] = normalized;
-            _writeJsonStorage(_NEXT_THEO_CACHE_KEY, store);
-        }
-    } catch (_) {}
-}
-
-function formatHomeTheoreticalFallbackText(stopId, routeFilterStr) {
-    if (typeof getNextTheoreticalForStop !== 'function') return '';
-    const theoList = getNextTheoreticalForStop(stopId);
-    if (!Array.isArray(theoList) || !theoList.length) return '';
-
-    const activeRoutes = new Set(
-        String(routeFilterStr || '')
-            .split(',')
-            .map(part => part.split(':')[0].trim().toUpperCase())
-            .filter(Boolean)
-    );
-
-    let candidates = theoList.filter(item => {
-        if (!item || !item.time_hm) return false;
-        const rn = String(item.route_name || '').trim().toUpperCase();
-        if (!rn) return false;
-        if (activeRoutes.size > 0 && !activeRoutes.has(rn)) return false;
-        return true;
-    });
-
-    if (!candidates.length) {
-        candidates = theoList.filter(item => item && item.time_hm && item.route_name);
-    }
-    if (!candidates.length) return '';
-
-    candidates = candidates.slice().sort((a, b) => {
-        if (!!a.next_day !== !!b.next_day) return a.next_day ? 1 : -1;
-        return String(a.time_hm || '').localeCompare(String(b.time_hm || ''));
-    });
-
-    const limit = activeRoutes.size === 1 ? 1 : 3;
-    const picked = candidates.slice(0, limit);
-    if (!picked.length) return '';
-
-    const fmtTheoItem = (p, single) => {
-        const dirTxt = String((p && (p.dir || p.direction || p.headsign || p.last_stop_name)) || '').trim();
-        const dirSuffix = dirTxt ? ` - ${escapeHtml(dirTxt)}` : '';
-        return single
-            ? `<strong>${escapeHtml(p.route_name)} à ${escapeHtml(p.time_hm)}</strong>${dirSuffix}`
-            : `${escapeHtml(p.route_name)} <strong>${escapeHtml(p.time_hm)}</strong>${dirSuffix}`;
-    };
-    if (picked.length === 1) {
-        return `Prochain passage : ${fmtTheoItem(picked[0], true)}`;
-    }
-    const parts = picked.map(p => fmtTheoItem(p, false));
-    return `Prochains passages : ${parts.join(' · ')}`;
-}
-
-function getNextTheoreticalForStop(stopId) {
-    if (!stopId) return [];
-    if (_NEXT_THEO_MEM.has(stopId)) {
-        const memArr = _NEXT_THEO_MEM.get(stopId);
-        if (Array.isArray(memArr) && memArr.length) return memArr;
-    }
-    const store = _readJsonStorage(_NEXT_THEO_CACHE_KEY, {});
-    if (Array.isArray(store[stopId])) {
-        _NEXT_THEO_MEM.set(stopId, store[stopId]);
-        return store[stopId];
-    }
-    const targetLower = String(stopId).toLowerCase();
-    const targetNum = (String(stopId).match(/(\d+)$/) || [])[1] || '';
-    let numFallback = null;
-    for (const [k, v] of Object.entries(store || {})) {
-        if (!Array.isArray(v) || !v.length) continue;
-        const kl = String(k).toLowerCase();
-        if (kl === targetLower) {
-            _NEXT_THEO_MEM.set(stopId, v);
-            return v;
-        }
-        if (!numFallback && targetNum && kl.endsWith('_' + targetNum)) {
-            numFallback = v;
-        }
-    }
-    if (numFallback) {
-        _NEXT_THEO_MEM.set(stopId, numFallback);
-        return numFallback;
-    }
-    for (const [k, v] of _NEXT_THEO_MEM.entries()) {
-        if (Array.isArray(v) && v.length && String(k).toLowerCase() === targetLower) {
-            return v;
-        }
-    }
-    return [];
-}
-
-
-function _normTheoDirKey(raw) {
-    return String(raw || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toLowerCase()
-        .replace(/^(direction|dir|vers|terminus)\s*[:\-–—]?\s*/i, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
-
-
-function _resolveRouteFilterDirKeys(routeName, mode, livePool, theoList) {
-    const rn = String(routeName || '').trim().toUpperCase();
-    if (!mode || mode === 'all') return null;
-
-    const mStr = String(mode).trim();
-    const mNorm = _normTheoDirKey(mStr);
-    const dirKeyToNorms = new Map();
-    const allNorms = [];
-
-    const addPair = (dk, rawDir) => {
-        const norm = _normTheoDirKey(rawDir);
-        if (!norm) return;
-        if (!allNorms.includes(norm)) allNorms.push(norm);
-        if (dk !== undefined && dk !== null && String(dk).trim() !== '') {
-            const k = String(dk).trim();
-            if (!dirKeyToNorms.has(k)) dirKeyToNorms.set(k, new Set());
-            dirKeyToNorms.get(k).add(norm);
-        }
-    };
-
-    try {
-        if (typeof document !== 'undefined' && document.querySelectorAll) {
-            document.querySelectorAll('[data-route][data-dir]').forEach(el => {
-                const r = String(el.dataset.route || el.getAttribute('data-route') || '').trim().toUpperCase();
-                if (r !== rn) return;
-                const dk = el.dataset.dirKey || el.getAttribute('data-dir-key') || '';
-                addPair(dk, el.dataset.dir || el.getAttribute('data-dir') || '');
-            });
-        }
-    } catch (_) {}
-
-    (Array.isArray(livePool) ? livePool : []).forEach(s => {
-        if (!s || typeof s !== 'object') return;
-        const r = String(s.route_name || s.route_short_name || '').trim().toUpperCase();
-        if (r !== rn) return;
-        addPair(s.direction_id, s.last_stop_name || s.direction || s.headsign || s.dir || '');
-    });
-
-    (Array.isArray(theoList) ? theoList : []).forEach(it => {
-        if (!it || typeof it !== 'object') return;
-        const r = String(it.route_name || it.route_short_name || '').trim().toUpperCase();
-        if (r !== rn) return;
-        addPair(it.direction_id, it.dir || it.direction || it.headsign || it.last_stop_name || '');
-    });
-
-    const resolved = new Set();
-    if (dirKeyToNorms.has(mStr)) {
-        dirKeyToNorms.get(mStr).forEach(v => resolved.add(v));
-    }
-    if (mNorm) {
-        resolved.add(mNorm);
-    }
-    if (!resolved.size && /^\d+$/.test(mStr) && allNorms.length) {
-        const idx = parseInt(mStr, 10);
-        if (idx >= 0 && idx < allNorms.length) resolved.add(allNorms[idx]);
-    }
-    return resolved;
-}
-
-function renderMissingLinesNextPassageHtml(stopId, visibleSchedules) {
-    const sid = stopId || (typeof currentFilteredStopId !== 'undefined' && currentFilteredStopId) || (document.body && document.body.dataset ? document.body.dataset.stopId : '');
-    const boardMissingRaw = _BOARD_MISSING_THEO_MEM.get(sid);
-    if (Array.isArray(boardMissingRaw)) {
-        const activeLines = (typeof selectedRouteFilters !== 'undefined' && selectedRouteFilters && selectedRouteFilters.size > 0)
-            ? new Set(Array.from(selectedRouteFilters.keys()).map(k => String(k || '').trim().toUpperCase()))
-            : null;
-        const boardMissing = activeLines
-            ? boardMissingRaw.filter(m => activeLines.has(String((m && (m.route_name || m.r)) || '').trim().toUpperCase()))
-            : boardMissingRaw;
-        if (!boardMissing.length) return '';
-        const rowsHtml = boardMissing.map(m => {
-            const bg = (m.route_color || 'e36c0a').replace(/[^0-9a-fA-F]/g, '') || 'e36c0a';
-            const fg = (m.route_text_color || 'ffffff').replace(/[^0-9a-fA-F]/g, '') || 'ffffff';
-            const delayedCls = m && m.delayed ? ' is-delayed' : '';
-            const dirTxt = String((m && (m.dir || m.direction || m.headsign || m.last_stop_name)) || '').trim();
-            const dirHtml = dirTxt ? ` <span class="next-theo-dir">- ${escapeHtml(dirTxt)}</span>` : '';
-            return `<tr><td class="next-theo-cell-badge"><span class="badge next-theo-badge${terBadgeExtraClass(m.route_name)}" style="background-color:#${bg};color:#${fg};">${formatRouteBadgeContent(m.route_name, true)}</span>${renderTerPastelBadgeForItem(m)}</td><td class="next-theo-cell-time${delayedCls}">${escapeHtml(m.time_hm)}${dirHtml}</td></tr>`;
-        }).join('');
-        return `<div class="next-theo-lines-box" aria-label="Prochains passages théoriques"><div class="next-theo-header">Prochains passages théoriques</div><table class="next-theo-table" role="presentation"><tbody>${rowsHtml}</tbody></table></div>`;
-    }
-    const theoList = getNextTheoreticalForStop(sid);
-    if (!theoList.length) return '';
-
-    const livePool = [];
-    if (Array.isArray(visibleSchedules)) livePool.push(...visibleSchedules);
-    for (const gName of ['schedules', 'allSchedules', 'currentSchedules', 'lastSchedules', 'stopSchedules']) {
-        try {
-            const gVal = (typeof window !== 'undefined' && window[gName]) ?? (typeof globalThis !== 'undefined' && globalThis[gName]);
-            if (Array.isArray(gVal)) livePool.push(...gVal);
-        } catch (_) {}
-    }
-
-    const presentDirsByLine = new Map();
-    livePool.forEach(s => {
-        const rn = typeof s === 'string'
-            ? s.trim().toUpperCase()
-            : String((s && (s.route_name || s.route_short_name)) || '').trim().toUpperCase();
-        if (!rn) return;
-        if (!presentDirsByLine.has(rn)) presentDirsByLine.set(rn, new Set());
-        const rawDir = typeof s === 'string'
-            ? ''
-            : (s && (s.last_stop_name || s.direction || s.headsign || s.dir || s.destination));
-        const dKey = _normTheoDirKey(rawDir);
-        if (dKey) presentDirsByLine.get(rn).add(dKey);
-    });
-
-    const hasMapFilters = (typeof selectedRouteFilters !== 'undefined' && selectedRouteFilters && selectedRouteFilters.size > 0);
-    const pillFilters = (!hasMapFilters && typeof _getActivePillLineDirFilters === 'function')
-        ? _getActivePillLineDirFilters()
-        : null;
-
-    const mapFilterDirsByLine = new Map();
-    if (hasMapFilters) {
-        selectedRouteFilters.forEach((mode, routeKey) => {
-            const rn = String(routeKey || '').trim().toUpperCase();
-            if (!rn) return;
-            mapFilterDirsByLine.set(rn, _resolveRouteFilterDirKeys(rn, mode, livePool, theoList));
-        });
-    }
-
-    const seenTheoKeys = new Set();
-    const missing = theoList.filter(item => {
-        const rn = String((item && (item.route_name || item.route_short_name)) || '').trim().toUpperCase();
-        if (!rn || !item.time_hm) return false;
-        const itemDirKey = _normTheoDirKey(item && (item.dir || item.direction || item.headsign || item.last_stop_name || item.destination));
-
-        if (hasMapFilters) {
-            if (!mapFilterDirsByLine.has(rn)) return false;
-            const allowedDirs = mapFilterDirsByLine.get(rn);
-            if (allowedDirs && allowedDirs.size > 0) {
-                if (!itemDirKey || !allowedDirs.has(itemDirKey)) return false;
-            }
-        } else if (pillFilters) {
-            if (!pillFilters.linesOnly.has(rn)) return false;
-            const reqDirs = pillFilters.byLineDirs.get(rn);
-            if (reqDirs && reqDirs.size > 0) {
-                if (!itemDirKey || !reqDirs.has(itemDirKey)) return false;
-            }
-        }
-
-        // 1. Vérifie la présence de la ligne dans le planning visible
-        const dirsForLine = presentDirsByLine.get(rn);
-        if (!dirsForLine) return true;
-
-        // 2. Vérifie aussi la direction : si connue côté fallback, on ne masque que si ce sens est déjà présent
-        if (dirsForLine.size === 0) return false;
-        if (!itemDirKey) return false;
-        if (dirsForLine.has(itemDirKey)) return false;
-
-        // Évite de doubler un même sens théorique si un sens est déjà visible et l'autre absent
-        const dedupKey = `${rn}|${itemDirKey}|${item.next_day ? 1 : 0}|${item.time_hm}`;
-        if (seenTheoKeys.has(dedupKey)) return false;
-        seenTheoKeys.add(dedupKey);
-        return true;
-    }).slice().sort((a, b) => {
-        if (!!a.next_day !== !!b.next_day) return a.next_day ? 1 : -1;
-        return String(a.time_hm || '').localeCompare(String(b.time_hm || ''));
-    });
-
-    if (!missing.length) return '';
-
-    const renderPairCells = (m) => {
-        if (!m) {
-            return '<td class="next-theo-cell-badge is-empty"></td><td class="next-theo-cell-time is-empty"></td>';
-        }
-        const bg = (m.route_color || 'e36c0a').replace(/[^0-9a-fA-F]/g, '') || 'e36c0a';
-        const fg = (m.route_text_color || 'ffffff').replace(/[^0-9a-fA-F]/g, '') || 'ffffff';
-        const delayedCls = m && m.delayed ? ' is-delayed' : '';
-        const dirTxt = String((m && (m.dir || m.direction || m.headsign || m.last_stop_name)) || '').trim();
+function renderTheoreticalBoxHtml(items) {
+    if (!Array.isArray(items) || items.length === 0) return '';
+    const rowsHtml = items.map(m => {
+        if (!m || !m.time_hm) return '';
+        const bg = String(m.route_color || 'e36c0a').replace(/[^0-9a-fA-F]/g, '') || 'e36c0a';
+        const fg = String(m.route_text_color || 'ffffff').replace(/[^0-9a-fA-F]/g, '') || 'ffffff';
+        const delayedCls = m.delayed ? ' is-delayed' : '';
+        const dirTxt = String(m.dir || '').trim();
         const dirHtml = dirTxt ? ` <span class="next-theo-dir">- ${escapeHtml(dirTxt)}</span>` : '';
-        return `<td class="next-theo-cell-badge">
-                <span class="badge next-theo-badge${terBadgeExtraClass(m.route_name)}" style="background-color:#${bg};color:#${fg};">${formatRouteBadgeContent(m.route_name, true)}</span>${renderTerPastelBadgeForItem(m)}
-            </td>
-            <td class="next-theo-cell-time${delayedCls}">${escapeHtml(m.time_hm)}${dirHtml}</td>`;
-    };
-
-    let rowsHtml = '';
-    for (let r = 0; r < missing.length; r++) {
-        rowsHtml += `<tr>${renderPairCells(missing[r])}</tr>`;
-    }
-
-    return `<div class="next-theo-lines-box" aria-label="Prochains passages théoriques">
-        <div class="next-theo-header">Prochains passages théoriques</div>
-        <table class="next-theo-table" role="presentation"><tbody>${rowsHtml}</tbody></table>
-    </div>`;
+        return `<tr><td class="next-theo-cell-badge"><span class="badge next-theo-badge${terBadgeExtraClass(m.route_name)}" style="background-color:#${bg};color:#${fg};">${formatRouteBadgeContent(m.route_name, true)}</span>${renderTerPastelBadgeForItem(m)}</td><td class="next-theo-cell-time${delayedCls}" title="${escapeHtml(m.time_hm + (dirTxt ? ' - ' + dirTxt : ''))}">${escapeHtml(m.time_hm)}${dirHtml}</td></tr>`;
+    }).join('');
+    if (!rowsHtml) return '';
+    return `<div class="next-theo-lines-box" aria-label="Prochains passages théoriques"><div class="next-theo-header">Prochains passages théoriques</div><table class="next-theo-table" role="presentation"><tbody>${rowsHtml}</tbody></table></div>`;
 }
 
 function getCachedTripStops(tripId) {
@@ -1832,7 +1415,7 @@ function patchDepartureCardElement(cardEl, s, isBoard = false) {
     cardEl.dataset.prevImminent = nextImmStr;
 }
 
-function smartSyncDepartureCards(listEl, schedules, isBoard = false) {
+function smartSyncDepartureCards(listEl, schedules, isBoard = false, missingTheo = []) {
     if (!listEl || !Array.isArray(schedules) || schedules.length === 0) return false;
     const cardSelector = isBoard ? '.board-card' : '.departure-card';
     const existingCards = Array.from(listEl.querySelectorAll(cardSelector));
@@ -1840,6 +1423,7 @@ function smartSyncDepartureCards(listEl, schedules, isBoard = false) {
 
     const existingByKey = new Map();
     existingCards.forEach(el => {
+        el.style.display = '';
         const k = el.dataset.cardKey;
         if (k && !existingByKey.has(k)) {
             existingByKey.set(k, el);
@@ -1860,8 +1444,7 @@ function smartSyncDepartureCards(listEl, schedules, isBoard = false) {
                 const el = existingByKey.get(k);
                 if (el) patchDepartureCardElement(el, s, isBoard);
             });
-            const activeSid = isBoard ? (document.body.dataset.stopId || '') : (currentFilteredStopId || '');
-            syncTheoreticalFooterInContainer(listEl, activeSid);
+            syncTheoreticalFooterInContainer(listEl, missingTheo);
         });
         return true;
     }
@@ -1879,6 +1462,7 @@ function smartSyncDepartureCards(listEl, schedules, isBoard = false) {
             const k = computeScheduleItemKey(s);
             let cardEl = existingByKey.get(k);
             if (cardEl) {
+                cardEl.style.display = '';
                 cardEl.classList.remove('is-departing', 'is-entering');
                 cardEl.style.setProperty('--stagger-idx', String(Math.min(idx, isBoard ? 12 : 10)));
                 patchDepartureCardElement(cardEl, s, isBoard);
@@ -1900,11 +1484,10 @@ function smartSyncDepartureCards(listEl, schedules, isBoard = false) {
             }
         });
 
-        applyRouteFilter({ skipReveal: true });
+        syncTheoreticalFooterInContainer(listEl, missingTheo);
     });
     return true;
 }
-
 
 function updateAllServerFooters() {
     const label = formatServerUpdatedLabel();
@@ -2522,6 +2105,41 @@ function animateCloseModal(modalEl, afterHide) {
     setTimeout(finish, 220);
 }
 
+function getFavoriteTransportKind(fav) {
+  if (!fav || typeof fav !== "object") return null;
+  const sid = String(fav.stop_id || "").trim();
+  const kind = String(fav.kind || "").trim().toLowerCase();
+  const src = String(fav.source || "").trim().toLowerCase();
+  const saved = (typeof getSavedState === "function") ? getSavedState() : {};
+  const cachedRoutes = (saved.stop_routes_cache && saved.stop_routes_cache[sid]) || [];
+  const filterMap = (typeof parseLinesToMap === "function") ? parseLinesToMap(fav.lines || "") : new Map();
+  const routeCodes = [
+    ...cachedRoutes.map((r) => String((r && (r.route_short_name || r.route_name)) || "").trim()),
+    ...Array.from(filterMap.keys()),
+  ];
+  const hasTer = routeCodes.some((c) => c.toUpperCase() === "TER");
+  const hasLio = routeCodes.some((c) => /^lio(\b|\s|\d)/i.test(c));
+
+  if (hasTer || sid.startsWith("StopArea:OCE") || kind === "station" || src === "sncf_ter" || src === "lio_ter") {
+    return "train";
+  }
+  if (hasLio || sid.startsWith("lio_stop:") || kind === "lio_stop" || src === "lio_car") {
+    return "coach";
+  }
+  return null;
+}
+
+function renderFavoriteTransportIconHtml(fav) {
+  const tk = getFavoriteTransportKind(fav);
+  if (tk === "train") {
+    return `<span class="home-card-mode-icon" title="Gare TER" aria-hidden="true">${SEARCH_STATION_SVG}</span>`;
+  }
+  if (tk === "coach") {
+    return `<span class="home-card-mode-icon is-lio-coach" title="Car liO" aria-hidden="true">${SEARCH_COACH_SVG}</span>`;
+  }
+  return "";
+}
+
 function renderHomeScreen() {
     const container = document.getElementById('stop-schedule-container');
     if (!container) return;
@@ -2555,7 +2173,7 @@ function renderHomeScreen() {
                 <div class="home-stop-card" style="--stagger-idx:${idx};" onclick="openPresetStop('${safeId}', '${safeName}', '${safeLines}', '${safeFavQuai}')">
                     <div class="home-card-top">
                         <div class="home-card-heading">
-                            <span class="home-card-title">${fav.stop_name}</span>
+                            <span class="home-card-title-wrap">${renderFavoriteTransportIconHtml(fav)}<span class="home-card-title">${fav.stop_name}</span></span>
                             <span class="home-card-commune" data-commune-stop="${fav.stop_id}">${fav.commune || ''}</span>
                         </div>
                         <button type="button" class="home-card-star-btn is-active" onclick="toggleFavoritePreset('${safeId}', '${safeName}', '${safeLines}', event, '${safeFavQuai}')" title="Retirer des favoris" aria-label="Retirer des favoris">
@@ -2615,7 +2233,7 @@ function renderHomeScreen() {
                 <div class="home-stop-card" style="--stagger-idx:${idx};" onclick="openPresetStop('${safeId}', '${safeName}', '${safeLines}', '${safeRecQuai}')">
                     <div class="home-card-top">
                         <div class="home-card-heading">
-                            <span class="home-card-title">${rec.stop_name}</span>
+                            <span class="home-card-title-wrap">${renderFavoriteTransportIconHtml(rec)}<span class="home-card-title">${rec.stop_name}</span></span>
                             <span class="home-card-commune" data-commune-stop="${rec.stop_id}">${rec.commune || ''}</span>
                         </div>
                         <button type="button" class="home-card-star-btn${isFav ? ' is-active' : ''}" onclick="toggleFavoritePreset('${safeId}', '${safeName}', '${safeLines}', event, '${safeRecQuai}')" title="${isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}" aria-label="Favori">
@@ -2684,170 +2302,80 @@ async function refreshHomePreviews() {
     const recents = getRecentsFromState();
     const visibleRecents = recents.filter(r => r && r.stop_id && !isExactFavoriteConfig(r.stop_id, r.lines, r.quai));
 
-    const uniqueStopIds = new Set();
-    visibleRecents.forEach(r => {
-        if (r && r.stop_id) uniqueStopIds.add(r.stop_id);
-    });
-    favorites.forEach(f => {
-        if (f && f.stop_id) uniqueStopIds.add(f.stop_id);
-    });
-
-    if (uniqueStopIds.size === 0) return;
-
-    const schedulesByStop = new Map();
-    const communesByStop = new Map();
-    const quaisByStop = new Map();
-    const nextTheoByStop = new Map();
-    await Promise.all(Array.from(uniqueStopIds).map(async (sid) => {
-        try {
-            const res = await fetch(`/api/stop_schedules/${encodeURIComponent(sid)}`);
-            if (typeof syncNextTheoreticalFromHeader === 'function') syncNextTheoreticalFromHeader(res, sid);
-            if (typeof getNextTheoreticalForStop === 'function') {
-                nextTheoByStop.set(sid, getNextTheoreticalForStop(sid));
-            }
-            syncServerUpdatedAt(res);
-            const rawComm = res.headers.get('X-Stop-Commune');
-            if (rawComm) {
-                communesByStop.set(sid, decodeURIComponent(rawComm));
-            }
-            const rawQuais = res.headers.get('X-Stop-Quais');
-            if (rawQuais) {
-                try {
-                    const parsedQ = JSON.parse(decodeURIComponent(rawQuais));
-                    if (Array.isArray(parsedQ) && parsedQ.length === 2) {
-                        quaisByStop.set(sid, parsedQ);
-                    }
-                } catch (e) {}
-            }
-            if (res.ok) {
-                const data = await res.json();
-                schedulesByStop.set(sid, mergeAndSaveFutureSchedules(sid, Array.isArray(data) ? data : []));
-            } else {
-                schedulesByStop.set(sid, getCachedFutureSchedules(sid));
-            }
-        } catch (e) {
-            schedulesByStop.set(sid, getCachedFutureSchedules(sid));
-        }
-    }));
-
-    if (communesByStop.size > 0) {
-        const curSaved = getSavedState();
-        const nextCache = Object.assign({}, curSaved.stop_commune_cache || {});
-        let mutated = false;
-        communesByStop.forEach((cVal, sid) => {
-            if (cVal && nextCache[sid] !== cVal) {
-                nextCache[sid] = cVal;
-                mutated = true;
-            }
-            document.querySelectorAll(`.home-card-commune[data-commune-stop="${CSS.escape(sid)}"]`).forEach(el => {
-                if (cVal && el.textContent !== cVal) el.textContent = cVal;
-            });
-        });
-        const favsList = Array.isArray(curSaved.favorites) ? curSaved.favorites.map(f => {
-            if (f && communesByStop.get(f.stop_id) && f.commune !== communesByStop.get(f.stop_id)) {
-                mutated = true;
-                return Object.assign({}, f, { commune: communesByStop.get(f.stop_id) });
-            }
-            return f;
-        }) : curSaved.favorites;
-        let lastObj = curSaved.last_stop;
-        if (lastObj && communesByStop.get(lastObj.stop_id) && lastObj.commune !== communesByStop.get(lastObj.stop_id)) {
-            mutated = true;
-            lastObj = Object.assign({}, lastObj, { commune: communesByStop.get(lastObj.stop_id) });
-        }
-        if (mutated) {
-            updateSavedState({ stop_commune_cache: nextCache, favorites: favsList, last_stop: lastObj });
-        }
-    }
-
-    if (currentFilteredStopId) return;
-
-    if (quaisByStop.size > 0) {
-        const curSavedQ = getSavedState();
-        const nextQCache = Object.assign({}, curSavedQ.stop_quais_cache || {});
-        let qMutated = false;
-        quaisByStop.forEach((qArr, sid) => {
-            if (JSON.stringify(nextQCache[sid]) !== JSON.stringify(qArr)) {
-                nextQCache[sid] = qArr;
-                qMutated = true;
-            }
-        });
-        if (qMutated) {
-            updateSavedState({ stop_quais_cache: nextQCache });
-            if (!document.querySelector('.home-stop-card[data-removing="1"], .home-section-block[data-removing="1"]')) {
-                renderHomeScreen();
-                return;
-            }
-        }
-    }
-
-    const formatPreviewHtml = (schedules, linesParam, quaiMode = null, stopIdForQuai = null) => {
-        const filterMap = parseLinesToMap(linesParam);
-        const qList = stopIdForQuai ? (quaisByStop.get(stopIdForQuai) || (getSavedState().stop_quais_cache && getSavedState().stop_quais_cache[stopIdForQuai]) || []) : [];
-        let activeQId = null;
-        if (qList.length === 2 && (quaiMode === 'q0' || quaiMode === 'q1')) {
-            activeQId = quaiMode === 'q0' ? qList[0] : qList[1];
-        }
-        const nowSec = Date.now() / 1000;
-        const upcoming = schedules
-            .filter(s => {
-                if (activeQId && (s.stop_id || '').trim() !== activeQId) return false;
-                return scheduleMatchesFilterMap(s, filterMap);
-            })
-            .map(s => Math.max(0, Math.round((getRealArrivalTimestamp(s) - nowSec) / 60)))
-            .slice(0, 2);
-
-        if (upcoming.length === 0) {
-            const theoArr = (nextTheoByStop.get(stopIdForQuai) || (typeof getNextTheoreticalForStop === 'function' ? getNextTheoreticalForStop(stopIdForQuai) : [])) || [];
-            const activeRoutes = new Set(
-                Array.from(filterMap.keys()).map(k => String(k || '').trim().toUpperCase()).filter(Boolean)
-            );
-            let candidates = theoArr.filter(item => {
-                if (!item || !item.time_hm) return false;
-                const rn = String(item.route_name || '').trim().toUpperCase();
-                if (!rn) return false;
-                if (activeRoutes.size > 0 && !activeRoutes.has(rn)) return false;
-                return true;
-            });
-            if (!candidates.length) {
-                candidates = theoArr.filter(item => item && item.time_hm && item.route_name);
-            }
-            if (candidates.length > 0) {
-                candidates = candidates.slice().sort((a, b) => {
-                    if (!!a.next_day !== !!b.next_day) return a.next_day ? 1 : -1;
-                    return String(a.time_hm || '').localeCompare(String(b.time_hm || ''));
-                });
-                const picked = candidates.slice(0, activeRoutes.size === 1 ? 1 : 3);
-                if (picked.length === 1) {
-                    const p = picked[0];
-                    const suf = p.next_day ? ' (demain)' : '';
-                    return `Prochain passage : <strong>${escapeHtml(p.time_hm)}${escapeHtml(suf)}</strong>`;
-                }
-                const parts = picked.map(p => {
-                    const suf = p.next_day ? ' (demain)' : '';
-                    return `<strong>${escapeHtml(p.time_hm)}${escapeHtml(suf)}</strong>`;
-                });
-                return `Prochains passages : ${parts.join(' • ')}`;
-            }
-            return 'Aucun passage prévu prochainement';
-        }
-        const parts = upcoming.map(m => m === 0 ? '<strong>imminent</strong>' : `<strong>${m} min</strong>`);
-        return `Prochains passages : ${parts.join(' • ')}`;
-    };
-
+    const reqItems = [];
     visibleRecents.forEach((rec, idx) => {
-        const el = document.getElementById(`preview-rec-${idx}`);
-        if (el) {
-            setPreviewTextSmooth(el, formatPreviewHtml(schedulesByStop.get(rec.stop_id) || [], rec.lines, rec.quai, rec.stop_id));
+        if (rec && rec.stop_id) {
+            reqItems.push({ key: `preview-rec-${idx}`, stop_id: rec.stop_id, lines: rec.lines || '', quai: rec.quai || 'all' });
         }
     });
-
     favorites.forEach((fav, idx) => {
-        const el = document.getElementById(`preview-fav-${idx}`);
-        if (el) {
-            setPreviewTextSmooth(el, formatPreviewHtml(schedulesByStop.get(fav.stop_id) || [], fav.lines, fav.quai, fav.stop_id));
+        if (fav && fav.stop_id) {
+            reqItems.push({ key: `preview-fav-${idx}`, stop_id: fav.stop_id, lines: fav.lines || '', quai: fav.quai || 'all' });
         }
     });
+    if (reqItems.length === 0) return;
+
+    try {
+        const res = await fetch('/api/home_previews', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: reqItems })
+        });
+        syncServerUpdatedAt(res);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (currentFilteredStopId || !data || !data.previews) return;
+
+        const curSaved = getSavedState();
+        const nextCommCache = { ...(curSaved.stop_commune_cache || {}) };
+        const nextQuaiCache = { ...(curSaved.stop_quais_cache || {}) };
+        let commMutated = false;
+        let quaiMutated = false;
+
+        reqItems.forEach(item => {
+            const p = data.previews[item.key];
+            if (!p) return;
+            const el = document.getElementById(item.key);
+            if (el && p.preview_html) {
+                setPreviewTextSmooth(el, p.preview_html);
+            }
+            if (p.commune && nextCommCache[item.stop_id] !== p.commune) {
+                nextCommCache[item.stop_id] = p.commune;
+                commMutated = true;
+            }
+            if (p.commune) {
+                document.querySelectorAll(`.home-card-commune[data-commune-stop="${CSS.escape(item.stop_id)}"]`).forEach(cEl => {
+                    if (cEl.textContent !== p.commune) cEl.textContent = p.commune;
+                });
+            }
+            if (Array.isArray(p.quais) && p.quais.length === 2 && JSON.stringify(nextQuaiCache[item.stop_id]) !== JSON.stringify(p.quais)) {
+                nextQuaiCache[item.stop_id] = p.quais;
+                quaiMutated = true;
+            }
+        });
+
+        const patch = {};
+        if (commMutated) {
+            patch.stop_commune_cache = nextCommCache;
+            if (Array.isArray(curSaved.favorites)) {
+                patch.favorites = curSaved.favorites.map(f => (f && nextCommCache[f.stop_id] && f.commune !== nextCommCache[f.stop_id])
+                    ? { ...f, commune: nextCommCache[f.stop_id] }
+                    : f);
+            }
+            if (curSaved.last_stop && nextCommCache[curSaved.last_stop.stop_id] && curSaved.last_stop.commune !== nextCommCache[curSaved.last_stop.stop_id]) {
+                patch.last_stop = { ...curSaved.last_stop, commune: nextCommCache[curSaved.last_stop.stop_id] };
+            }
+        }
+        if (quaiMutated) {
+            patch.stop_quais_cache = nextQuaiCache;
+        }
+        if (Object.keys(patch).length > 0) {
+            updateSavedState(patch);
+            if (quaiMutated && !currentFilteredStopId && !document.querySelector('.home-stop-card[data-removing="1"], .home-section-block[data-removing="1"]')) {
+                renderHomeScreen();
+            }
+        }
+    } catch (_) {}
 }
 
 // --- GÉOLOCALISATION 100 % LOCALE & MODALES ---
@@ -2972,10 +2500,11 @@ function isLioStopSearchItem(item) {
     (document.head || document.documentElement).appendChild(st);
 })();
 
-async function fetchUnifiedSearch(query, signal = null) {
+async function fetchUnifiedSearch(query, signal = null, mode = null) {
     const encoded = encodeURIComponent(query);
+    const modeParam = mode ? `&mode=${encodeURIComponent(mode)}` : "";
     try {
-        const res = await fetch(`/api/search_pastel?q=${encoded}`, signal ? { signal } : undefined);
+        const res = await fetch(`/api/search_pastel?q=${encoded}${modeParam}`, signal ? { signal } : undefined);
         if (typeof syncServerUpdatedAt === "function") syncServerUpdatedAt(res);
         if (res.ok) return await res.json();
     } catch (err) {
@@ -3011,50 +2540,213 @@ function computeNearestStopsByName(catalog, lat, lon, limit = NEARBY_RESULTS_LIM
     }
     return Array.from(byName.values()).slice(0, limit);
 }
+/* Vérification locale légère réservée aux favoris localStorage & au basculement d'onglet */
+function isItemAllowedForItinNetwork(item, mode = "pastel") {
+    if (!item || typeof item !== "object") return false;
+    if (mode === "lio") return true;
+    const sid = String(item.stop_id || item.id || "").trim();
+    const kind = String(item.kind || "").trim().toLowerCase();
+    if (sid.startsWith("lio_stop:") || kind === "lio_stop" || item.source === "lio_car") return false;
+    if (sid.startsWith("StopArea:OCE") || kind === "station") {
+        if (mode !== "pastel_plus") return false;
+        if (typeof item.is_pastel_plus === "boolean") return item.is_pastel_plus;
+        if (item.fare_zone) return String(item.fare_zone).toLowerCase() === "pastel_plus";
+        const m = sid.match(/OCE(\d{8})/i);
+        const uic = item.uic || (m ? m[1] : "");
+        return Boolean(uic && window.TER_PASTEL_STATIONS && Object.prototype.hasOwnProperty.call(window.TER_PASTEL_STATIONS, uic));
+    }
+    return true;
+}
+
+function buildStopRowViewModel(item, fallbackCommune = "") {
+  const sid = String((item && (item.stop_id || item.id)) || "").trim();
+  const name = String((item && (item.stop_name || item.label || item.name)) || sid).trim();
+  const isStreet = typeof isStreetSearchItem === "function" && isStreetSearchItem(item);
+  const isStation = !isStreet && typeof isStationSearchItem === "function" && isStationSearchItem(item);
+  const isCoach = !isStreet && !isStation && (
+    (typeof isLioStopSearchItem === "function" && isLioStopSearchItem(item)) ||
+    String((item && item.source_label) || "").toLowerCase() === "car lio"
+  );
+  const kind = isStreet ? "street" : (isStation ? "station" : (isCoach ? "lio_stop" : ((item && item.kind) || "stop")));
+  let routes = Array.isArray(item && item.routes) ? item.routes : [];
+  if (!routes.length && sid && typeof getSavedState === "function") {
+    const cached = (getSavedState().stop_routes_cache || {})[sid];
+    if (Array.isArray(cached) && cached.length) routes = cached;
+  }
+  const commune = String((item && item.commune) || fallbackCommune || "").trim();
+  const isPastelPlus = (typeof (item && item.is_pastel_plus) === "boolean")
+    ? item.is_pastel_plus
+    : ((item && item.fare_zone) ? String(item.fare_zone).toLowerCase() === "pastel_plus" : null);
+  return { sid, name, commune, kind, isStreet, isStation, isCoach, routes, isPastelPlus };
+}
+
+function renderStopRowContentHtml(vm, opts = {}) {
+  const badgesHtml = (opts.showBadges !== false && Array.isArray(vm.routes) && vm.routes.length > 0)
+    ? `<div class="${opts.badgesClass || "stop-badges"}">${renderStopBadges(vm.routes)}</div>`
+    : "";
+  const iconHtml = vm.isStreet
+    ? `<span class="street-result-pin" aria-hidden="true">${SEARCH_STREET_PIN_SVG}</span>`
+    : (vm.isStation
+        ? `<span class="station-result-badge" aria-hidden="true">${SEARCH_STATION_SVG}</span>`
+        : (vm.isCoach ? `<span class="station-result-badge is-lio-coach" aria-hidden="true">${SEARCH_COACH_SVG}</span>` : ""));
+  const communeHtml = (opts.showCommune !== false && vm.commune)
+    ? `<span class="${opts.communeClass || "stop-result-commune"}">${escapeHtml(vm.commune)}</span>`
+    : "";
+  return `
+    <div class="${opts.leadClass || "itin-stop-lead"}">
+      ${iconHtml}
+      <div class="${opts.mainClass || "stop-result-main"}">
+        <span class="${opts.nameClass || "stop-result-name"}">${escapeHtml(vm.name)}</span>
+        ${communeHtml}
+      </div>
+    </div>
+    ${badgesHtml}
+    ${opts.distanceHtml || ""}
+    ${opts.chevronHtml || ""}
+  `;
+}
+
 function renderNearbyStopsListHtml(nearest) {
     return nearest.map((s, i) => {
-        const safeName = s.stop_name.replace(/'/g, "\'");
-        const badgesHtml = Array.isArray(s.routes) && s.routes.length > 0 ? `<div class="nearby-routes">${renderStopBadges(s.routes)}</div>` : '';
-        return `<div class="nearby-item" style="--stagger-idx:${i};" onclick="selectNearbyStop('${s.stop_id}', '${safeName}')"><div class="nearby-item-main"><span class="nearby-name">${escapeHtml(s.stop_name)}</span>${badgesHtml}</div><div class="nearby-item-right"><span class="nearby-distance">${formatNearbyDistance(s.distance)}</span><svg class="nearby-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg></div></div>`;
+        const vm = buildStopRowViewModel(s);
+        const safeName = vm.name.replace(/'/g, "\\'");
+        const ppArg = typeof vm.isPastelPlus === "boolean" ? String(vm.isPastelPlus) : "null";
+        const iconHtml = vm.isStation
+            ? `<span class="station-result-badge" style="margin-right:10px;" aria-hidden="true">${SEARCH_STATION_SVG}</span>`
+            : (vm.isCoach ? `<span class="station-result-badge is-lio-coach" style="margin-right:10px;" aria-hidden="true">${SEARCH_COACH_SVG}</span>` : '');
+        const badgesHtml = Array.isArray(vm.routes) && vm.routes.length > 0
+            ? `<div class="nearby-routes">${renderStopBadges(vm.routes)}</div>`
+            : '';
+        const distLabel = (typeof s.distance === "number" && !Number.isNaN(s.distance))
+            ? formatNearbyDistance(s.distance)
+            : '';
+        return `<div class="nearby-item" style="--stagger-idx:${i};" onclick="selectNearbyStop('${vm.sid}', '${safeName}', '${vm.kind}', ${ppArg})">${iconHtml}<div class="nearby-item-main" style="flex:1;min-width:0;"><span class="nearby-name">${escapeHtml(vm.name)}</span>${badgesHtml}</div><div class="nearby-item-right">${distLabel ? `<span class="nearby-distance">${distLabel}</span>` : ''}<svg class="nearby-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg></div></div>`;
     }).join('');
 }
-async function renderNearbyStopsForCoords(lat, lon, resultsDiv, emptyLabel = 'Aucun arrêt trouvé à proximité.') {
+
+async function fetchNearbyStationsAndCoaches(lat, lon, radiusKm = 15, limit = 12, mode = 'lio') {
+    if (mode === 'pastel') return [];
     try {
-        const nearest = computeNearestStopsByName(await getStopsGeoCatalog(), lat, lon, NEARBY_RESULTS_LIMIT);
+        const res = await fetch(`/api/nearby_stations_coaches?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&radius_km=${encodeURIComponent(radiusKm)}&limit=${encodeURIComponent(limit)}&mode=${encodeURIComponent(mode)}`);
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data.results) ? data.results : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function mergeNearbyWithStationsAndCoaches(tisseoNearest, extraList, limit = NEARBY_RESULTS_LIMIT) {
+    const merged = [];
+    const seen = new Set();
+    const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    for (const item of (tisseoNearest || [])) {
+        const k = norm(item.stop_name);
+        if (!k || seen.has(k)) continue;
+        seen.add(k);
+        merged.push(item);
+    }
+    for (const item of (extraList || [])) {
+        const k = norm(item.stop_name);
+        if (!k) continue;
+        if (seen.has(k)) {
+            const existing = merged.find((x) => norm(x.stop_name) === k);
+            if (existing && Array.isArray(item.routes) && item.routes.length) {
+                existing.routes = Array.from(new Set([...(existing.routes || []), ...item.routes])).slice(0, 6);
+                if (!existing.source_label && item.source_label) existing.source_label = item.source_label;
+            }
+            continue;
+        }
+        seen.add(k);
+        merged.push(item);
+    }
+    return merged.sort((a, b) => (a.distance ?? 999) - (b.distance ?? 999)).slice(0, Math.max(limit, 12));
+}
+
+function _isItinNearbyTarget(target) {
+    return target === 'itin-from' || target === 'itin-to';
+}
+
+async function _computeNearbyStopsForContext(lat, lon, target = null, catalogPromise = null) {
+    const isItin = _isItinNearbyTarget(target);
+    const netMode = isItin
+        ? ((typeof itinNetworkMode !== 'undefined' && (itinNetworkMode === 'pastel_plus' || itinNetworkMode === 'lio')) ? itinNetworkMode : 'pastel')
+        : 'lio';
+    const catProm = catalogPromise || getStopsGeoCatalog();
+    if (netMode === 'pastel') {
+        return computeNearestStopsByName(await catProm, lat, lon, NEARBY_RESULTS_LIMIT);
+    }
+    const [catalog, extra] = await Promise.all([
+        catProm,
+        fetchNearbyStationsAndCoaches(lat, lon, 15, 12, netMode),
+    ]);
+    return mergeNearbyWithStationsAndCoaches(
+        computeNearestStopsByName(catalog, lat, lon, NEARBY_RESULTS_LIMIT),
+        extra,
+        NEARBY_RESULTS_LIMIT
+    );
+}
+
+async function renderNearbyStopsForCoords(lat, lon, resultsDiv, emptyLabel = 'Aucun arrêt trouvé à proximité.', target = null) {
+    try {
+        const effTarget = target !== null ? target : nearbySelectionTarget;
+        const nearest = await _computeNearbyStopsForContext(lat, lon, effTarget);
         resultsDiv.innerHTML = nearest.length ? renderNearbyStopsListHtml(nearest) : `<div class="nearby-status">${escapeHtml(emptyLabel)}</div>`;
     } catch (e) { resultsDiv.innerHTML = '<div class="nearby-status is-error">Erreur lors de la recherche des arrêts.</div>'; }
 }
-window.openNearbyModalForCoords = async function(lat, lon, label = '') {
+
+window.openNearbyModalForCoords = async function(lat, lon, label = '', target = null) {
     const latNum = parseFloat(lat), lonNum = parseFloat(lon);
     if (Number.isNaN(latNum) || Number.isNaN(lonNum)) return;
-    nearbySelectionTarget = null;
+    const activeTarget = target || null;
+    nearbySelectionTarget = activeTarget;
     const modal = document.getElementById('nearby-modal');
     if (!modal) return;
     const titleEl = document.getElementById('nearby-modal-title');
     if (titleEl) titleEl.textContent = label ? `Arrêts proches — ${label}` : 'Arrêts à proximité';
-    modal.style.zIndex = ''; modal.classList.remove('is-closing'); delete modal.dataset.closing; modal.style.display = 'block';
+    modal.style.zIndex = activeTarget ? '2400' : ''; modal.classList.remove('is-closing'); delete modal.dataset.closing; modal.style.display = 'block';
     const resultsDiv = document.getElementById('nearby-results');
     if (!resultsDiv) return;
     resultsDiv.innerHTML = `<div class="nearby-status"><p>Recherche des arrêts les plus proches…</p></div>${renderSkeleton(6)}`;
-    await renderNearbyStopsForCoords(latNum, lonNum, resultsDiv, 'Aucun arrêt trouvé près de cette rue.');
+    const emptyMsg = _isItinNearbyTarget(activeTarget) && itinNetworkMode !== 'lio'
+        ? 'Aucun arrêt éligible trouvé près de cette rue pour ce réseau.'
+        : 'Aucun arrêt trouvé près de cette rue.';
+    await renderNearbyStopsForCoords(latNum, lonNum, resultsDiv, emptyMsg, activeTarget);
 };
+
 window.openNearbyModal = function(target = null) {
-    nearbySelectionTarget = target;
+    const activeTarget = target || null;
+    nearbySelectionTarget = activeTarget;
     const modal = document.getElementById('nearby-modal');
     if (!modal) return;
     const titleEl = document.getElementById('nearby-modal-title');
     if (titleEl) titleEl.textContent = 'Arrêts à proximité';
-    modal.style.zIndex = target ? '2200' : ''; modal.classList.remove('is-closing'); delete modal.dataset.closing; modal.style.display = 'block';
+    modal.style.zIndex = activeTarget ? '2200' : ''; modal.classList.remove('is-closing'); delete modal.dataset.closing; modal.style.display = 'block';
     const resultsDiv = document.getElementById('nearby-results');
-    resultsDiv.innerHTML = `<div class="nearby-status"><p>Recherche de votre position…</p><small>(Veuillez accepter la demande de géolocalisation)</small><small class="nearby-privacy-note">Votre position reste 100 % sur votre appareil et n'est jamais envoyée au serveur.</small></div>${renderSkeleton(6)}`;
+    const renderNearbyLoadingHtml = (alreadyGranted) => {
+        const promptHint = alreadyGranted ? '' : '<small>(Veuillez accepter la demande de géolocalisation)</small>';
+        return `<div class="nearby-status"><p>Recherche des arrêts à proximité</p>${promptHint}<small class="nearby-privacy-note">Votre position reste 100 % sur votre appareil et n'est jamais envoyée au serveur.</small></div>${renderSkeleton(6)}`;
+    };
+    let geoAlreadyGranted = Boolean(crowdUserCoords);
+    resultsDiv.innerHTML = renderNearbyLoadingHtml(geoAlreadyGranted);
+    if (!geoAlreadyGranted && navigator.permissions && navigator.permissions.query) {
+        navigator.permissions.query({ name: 'geolocation' }).then((st) => {
+            if (st && st.state === 'granted' && resultsDiv.querySelector('.nearby-status')) {
+                resultsDiv.innerHTML = renderNearbyLoadingHtml(true);
+            }
+        }).catch(() => {});
+    }
     if (!navigator.geolocation) { resultsDiv.innerHTML = '<div class="nearby-status is-error">La géolocalisation n\'est pas supportée par votre navigateur.</div>'; return; }
     const catalogPromise = getStopsGeoCatalog();
     navigator.geolocation.getCurrentPosition(async (position) => {
         const lat = position.coords.latitude, lon = position.coords.longitude;
         if (typeof crowdUserCoords !== 'undefined') crowdUserCoords = { lat, lon };
         try {
-            const nearest = computeNearestStopsByName(await catalogPromise, lat, lon, NEARBY_RESULTS_LIMIT);
-            resultsDiv.innerHTML = nearest.length ? renderNearbyStopsListHtml(nearest) : '<div class="nearby-status">Aucun arrêt trouvé à proximité.</div>';
+            const nearest = await _computeNearbyStopsForContext(lat, lon, activeTarget, catalogPromise);
+            const emptyMsg = _isItinNearbyTarget(activeTarget) && itinNetworkMode !== 'lio'
+                ? 'Aucun arrêt éligible trouvé à proximité pour ce réseau.'
+                : 'Aucun arrêt trouvé à proximité.';
+            resultsDiv.innerHTML = nearest.length ? renderNearbyStopsListHtml(nearest) : `<div class="nearby-status">${escapeHtml(emptyMsg)}</div>`;
         } catch (e) { resultsDiv.innerHTML = '<div class="nearby-status is-error">Erreur lors de la recherche des arrêts.</div>'; }
     }, (error) => { resultsDiv.innerHTML = `<div class="nearby-status is-error">Erreur de géolocalisation : ${error.message}</div>`; }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
 };
@@ -3071,7 +2763,7 @@ window.closeNearbyModal = function() {
     });
 };
 
-window.selectNearbyStop = function(stopId, stopName) {
+window.selectNearbyStop = function(stopId, stopName, stopKind = '', isPastelPlus = null) {
     if (nearbySelectionTarget === 'crowd-stop') {
         window.closeNearbyModal();
         window.openCrowdAlertModal('alert');
@@ -3082,7 +2774,7 @@ window.selectNearbyStop = function(stopId, stopName) {
         const kind = nearbySelectionTarget === 'itin-to' ? 'to' : 'from';
         window.closeNearbyModal();
         if (typeof pickItineraryStop === 'function') {
-            pickItineraryStop(kind, stopId, stopName);
+            pickItineraryStop(kind, stopId, stopName, stopKind, isPastelPlus);
         }
         return;
     }
@@ -3355,19 +3047,16 @@ window.selectStop = async function(stopId, stopName, preserveFilters = false, st
     });
 
     const container = document.getElementById('stop-schedule-container');
-    const hasExistingForStop = !isNewStop && Boolean(container && container.querySelector('.departure-card'));
-    const cachedBootSchedules = !hasExistingForStop ? sortSchedulesByRealArrival(getCachedFutureSchedules(stopId)) : [];
+    const hasExistingForStop = !isNewStop && Boolean(container && container.querySelector('.departures-cards-list'));
     if (isNewStop && typeof getSavedState === 'function') {
         const cachedQuais = (getSavedState().stop_quais_cache || {})[stopId];
-        if (Array.isArray(cachedQuais) && cachedQuais.length === 2) {
-            currentStopQuais = cachedQuais;
-        } else {
-            currentStopQuais = [];
-        }
+        currentStopQuais = (Array.isArray(cachedQuais) && cachedQuais.length === 2) ? cachedQuais : [];
     }
+    const hasInitialFilter = Boolean(initialLinesParam) || (selectedQuaiMode === 'q0' || selectedQuaiMode === 'q1');
+    const cachedBootSchedules = (!hasExistingForStop && !hasInitialFilter) ? sortSchedulesByRealArrival(getCachedFutureSchedules(stopId)) : [];
     if (!hasExistingForStop) {
         if (cachedBootSchedules.length > 0) {
-            const bootHref = initialLinesParam ? `/display/${stopId}?lines=${encodeURIComponent(initialLinesParam)}` : `/display/${stopId}`;
+            const bootHref = `/display/${stopId}`;
             const cachedRoutes = getCachedStopRoutes(stopId);
             const bootBar = `<div class="selected-stop-bar">${renderQuaiCycleButtonHtml()}<div class="selected-stop-routes">${renderStopBadges(cachedRoutes, true)}</div><a href="${bootHref}" class="btn-display-icon" title="Mode Panneau pour ${stopName}" aria-label="Mode Panneau">${TOUSTEO_BOARD_ICON_SVG}</a></div>`;
             container.innerHTML = bootBar + renderIndexDepartureCards(cachedBootSchedules) + `<div class="stop-panel-footer">${formatServerUpdatedLabel()}</div>`;
@@ -3379,48 +3068,52 @@ window.selectStop = async function(stopId, stopName, preserveFilters = false, st
 
     try {
         let schedules = [];
+        let missingTheo = [];
         let stopRoutes = [];
+        const hasFilterNow = selectedRouteFilters.size > 0 || (selectedQuaiMode === 'q0' || selectedQuaiMode === 'q1');
         try {
             const boardData = await fetchStopBoardData(stopId, 120);
             if (seq !== _SELECT_STOP_SEQ || currentFilteredStopId !== stopId) return;
             if (!boardData) return;
-            stopRoutes = Array.isArray(boardData && boardData.routes) && boardData.routes.length
+            stopRoutes = Array.isArray(boardData.routes) && boardData.routes.length
                 ? boardData.routes
                 : (getCachedStopRoutes(stopId).length ? getCachedStopRoutes(stopId) : await fetchStopRoutes(stopId));
-            if (Array.isArray(boardData && boardData.routes) && boardData.routes.length) {
+            if (Array.isArray(boardData.routes) && boardData.routes.length) {
                 saveStopRoutesCache(stopId, boardData.routes);
             }
-            const communeTxt = (boardData && boardData.commune) || '';
+            const communeTxt = boardData.commune || '';
             if (communeTxt) {
                 const subtitleEl = document.getElementById('selected-stop-subtitle');
                 if (subtitleEl && subtitleEl.textContent !== communeTxt) {
                     subtitleEl.textContent = communeTxt;
                 }
-                if (typeof getSavedState === 'function' && typeof updateSavedState === 'function') {
-                    const saved = getSavedState();
-                    const cache = { ...(saved.stop_commune_cache || {}) };
-                    const patch = {};
-                    if (cache[stopId] !== communeTxt) {
-                        cache[stopId] = communeTxt;
-                        patch.stop_commune_cache = cache;
-                    }
-                    if (saved.last_stop && saved.last_stop.stop_id === stopId && saved.last_stop.commune !== communeTxt) {
-                        patch.last_stop = { ...saved.last_stop, commune: communeTxt };
-                    }
-                    if (Object.keys(patch).length) updateSavedState(patch);
+                const saved = getSavedState();
+                const cache = { ...(saved.stop_commune_cache || {}) };
+                const patch = {};
+                if (cache[stopId] !== communeTxt) {
+                    cache[stopId] = communeTxt;
+                    patch.stop_commune_cache = cache;
                 }
+                if (saved.last_stop && saved.last_stop.stop_id === stopId && saved.last_stop.commune !== communeTxt) {
+                    patch.last_stop = { ...saved.last_stop, commune: communeTxt };
+                }
+                if (Object.keys(patch).length) updateSavedState(patch);
             }
-            if (boardData && boardData.ok) {
+            if (boardData.ok) {
                 const rawSched = Array.isArray(boardData.schedules) ? boardData.schedules : [];
-                schedules = sortSchedulesByRealArrival(mergeAndSaveFutureSchedules(stopId, rawSched));
+                schedules = hasFilterNow
+                    ? sortSchedulesByRealArrival(rawSched)
+                    : sortSchedulesByRealArrival(mergeAndSaveFutureSchedules(stopId, rawSched));
+                missingTheo = Array.isArray(boardData.missing_theoretical) ? boardData.missing_theoretical : [];
             } else {
                 schedules = sortSchedulesByRealArrival(getCachedFutureSchedules(stopId));
             }
         } catch (netErr) {
+            if (netErr && netErr.name === 'AbortError') return;
             schedules = sortSchedulesByRealArrival(getCachedFutureSchedules(stopId));
             if (!schedules.length) throw netErr;
         }
-        syncRouteDirections(stopRoutes, schedules);
+        syncRouteDirections(stopRoutes);
 
         currentStopRouteNames = new Set(
             stopRoutes
@@ -3433,8 +3126,9 @@ window.selectStop = async function(stopId, stopName, preserveFilters = false, st
             window.filterAlerts();
         }
 
-        const displayHref = initialLinesParam
-            ? `/display/${stopId}?lines=${encodeURIComponent(initialLinesParam)}`
+        const curLines = serializeRouteFilters();
+        const displayHref = curLines
+            ? `/display/${stopId}?lines=${encodeURIComponent(curLines)}`
             : `/display/${stopId}`;
 
         const stopHeaderHtml = `
@@ -3443,80 +3137,58 @@ window.selectStop = async function(stopId, stopName, preserveFilters = false, st
                 <div class="selected-stop-routes">
                     ${renderStopBadges(stopRoutes, true)}
                 </div>
-<a href="${displayHref}" class="btn-display-icon" title="Mode Panneau pour ${stopName}" aria-label="Mode Panneau">${TOUSTEO_BOARD_ICON_SVG}</a>
+                <a href="${displayHref}" class="btn-display-icon" title="Mode Panneau pour ${stopName}" aria-label="Mode Panneau">${TOUSTEO_BOARD_ICON_SVG}</a>
             </div>
         `;
-
         const footerHtml = `<div class="stop-panel-footer">${formatServerUpdatedLabel()}</div>`;
 
-        if (schedules.length === 0) {
-            container.innerHTML = `
-                ${stopHeaderHtml}
-                ${(() => {
-                    const _tHtml = renderMissingLinesNextPassageHtml(stopId, []);
-                    return _tHtml
-                        ? _tHtml
-                        : '<p style="color: var(--text-muted); text-align: center; padding: 24px 0;">Aucun bus prévu à cet arrêt dans les prochaines heures.</p>';
-                })()}
-                ${footerHtml}
-            `;
-            applyRouteFilter();
-            return;
-        }
-
-        const existingList = container.querySelector('.departures-cards-list');
+        let existingList = container.querySelector('.departures-cards-list');
         const existingBar = container.querySelector('.selected-stop-bar');
-        if (existingBar && existingList && schedules.length > 0) {
+        if (existingBar && existingList) {
             const routesBox = existingBar.querySelector('.selected-stop-routes');
             const nextRoutesHtml = renderStopBadges(stopRoutes, true);
             if (routesBox && nextRoutesHtml && routesBox.innerHTML !== nextRoutesHtml) {
-                const prevFilterAnim = routesBox.getAttribute('data-filter-anim');
                 routesBox.setAttribute('data-filter-anim', 'off');
                 routesBox.innerHTML = nextRoutesHtml;
-                if (prevFilterAnim !== null) routesBox.setAttribute('data-filter-anim', prevFilterAnim);
-                else routesBox.removeAttribute('data-filter-anim');
-            }
-            const dispLink = existingBar.querySelector('a.btn-display-icon');
-            if (dispLink) {
-                if (!dispLink.querySelector('.tousteo-board-svg') && typeof TOUSTEO_BOARD_ICON_SVG !== 'undefined') {
-                    dispLink.innerHTML = TOUSTEO_BOARD_ICON_SVG;
-                }
-                if (dispLink.getAttribute('href') !== displayHref) {
-                    dispLink.setAttribute('href', displayHref);
-                }
+                routesBox.removeAttribute('data-filter-anim');
             }
             const existingFooter = container.querySelector('.stop-panel-footer');
             if (existingFooter) existingFooter.outerHTML = footerHtml;
             else container.insertAdjacentHTML('beforeend', footerHtml);
-            const synced = smartSyncDepartureCards(existingList, schedules, false);
-            if (!synced) {
-                existingList.outerHTML = renderIndexDepartureCards(schedules);
-            }
-            lastRenderedHashes.indexSchedules = `${stopId}::${serializeRouteFilters() || ''}|${getCurrentActiveQuaiParam() || 'all'}::${computeSchedulesListSignature(schedules)}`;
         } else {
-            container.innerHTML = stopHeaderHtml + renderIndexDepartureCards(schedules) + footerHtml;
+            container.innerHTML = `${stopHeaderHtml}<div class="departures-cards-list"></div><div id="schedules-more-container"></div>${footerHtml}`;
+            existingList = container.querySelector('.departures-cards-list');
         }
+
+        renderBoardListState(existingList, schedules, missingTheo, false);
+        lastRenderedHashes.indexSchedules = `${stopId}::${curLines || ''}|${selectedQuaiMode}::${computeSchedulesListSignature(schedules)}::${JSON.stringify(missingTheo)}`;
         prefetchVehicleTimelinesFromSchedules(schedules, 10);
         updateQuaiButtonsUI();
-        applyRouteFilter({ skipReveal: true });
-        recordRecentStopConfig(stopId, stopName, serializeRouteFilters() || null, getCurrentActiveQuaiParam());
+        applyRouteFilter();
+        recordRecentStopConfig(stopId, stopName, curLines || null, getCurrentActiveQuaiParam());
     } catch (e) {
         container.innerHTML = '<p style="color: #ff8fa3; text-align: center;">Erreur de chargement des horaires.</p>';
     }
 };
 
-async function refreshActiveIndexSchedules(opts = {}) {
+async function refreshActiveIndexSchedules() {
     if (!currentFilteredStopId) {
         refreshHomePreviews();
         return;
     }
     try {
+        const hasFilterNow = selectedRouteFilters.size > 0 || (selectedQuaiMode === 'q0' || selectedQuaiMode === 'q1');
         let schedules = [];
+        let missingTheo = [];
         try {
             const boardData = await fetchStopBoardData(currentFilteredStopId, 120);
-            if (boardData && boardData.ok) {
+            if (!boardData) return;
+            if (boardData.ok) {
                 const rawSched = Array.isArray(boardData.schedules) ? boardData.schedules : [];
-                schedules = sortSchedulesByRealArrival(mergeAndSaveFutureSchedules(currentFilteredStopId, rawSched));
+                schedules = hasFilterNow
+                    ? sortSchedulesByRealArrival(rawSched)
+                    : sortSchedulesByRealArrival(mergeAndSaveFutureSchedules(currentFilteredStopId, rawSched));
+                missingTheo = Array.isArray(boardData.missing_theoretical) ? boardData.missing_theoretical : [];
             } else {
                 schedules = sortSchedulesByRealArrival(getCachedFutureSchedules(currentFilteredStopId));
             }
@@ -3524,37 +3196,22 @@ async function refreshActiveIndexSchedules(opts = {}) {
             if (err && err.name === 'AbortError') return;
             schedules = sortSchedulesByRealArrival(getCachedFutureSchedules(currentFilteredStopId));
         }
-        syncRouteDirections(null, schedules);
 
         const listEl = document.querySelector('#stop-schedule-container .departures-cards-list');
-        if (!listEl || schedules.length === 0) return;
+        if (!listEl) return;
 
-        const filterKey = (typeof serializeRouteFilters === 'function' ? (serializeRouteFilters() || '') : '') + '|' + (typeof getCurrentActiveQuaiParam === 'function' ? (getCurrentActiveQuaiParam() || 'all') : 'all');
-        const sig = `${currentFilteredStopId}::${filterKey}::${computeSchedulesListSignature(schedules)}`;
+        const filterKey = `${serializeRouteFilters() || ''}|${selectedQuaiMode}`;
+        const sig = `${currentFilteredStopId}::${filterKey}::${computeSchedulesListSignature(schedules)}::${JSON.stringify(missingTheo)}`;
         if (lastRenderedHashes.indexSchedules === sig) {
-            syncTheoreticalFooterInContainer(listEl, currentFilteredStopId);
             updateAllServerFooters();
             return;
         }
 
-        const handled = smartSyncDepartureCards(listEl, schedules, false);
-        if (!handled) {
-            withPreservedScroll(listEl, () => {
-                const wrapper = document.createElement('div');
-                wrapper.innerHTML = renderIndexDepartureCards(schedules);
-                const newList = wrapper.querySelector('.departures-cards-list');
-                if (newList) {
-                    listEl.replaceWith(newList);
-                    applyRouteFilter();
-                }
-            });
-        }
+        renderBoardListState(listEl, schedules, missingTheo, false);
         lastRenderedHashes.indexSchedules = sig;
         prefetchVehicleTimelinesFromSchedules(schedules, 10);
         updateAllServerFooters();
-    } catch (e) {
-        // Silencieux en arrière-plan
-    }
+    } catch (_) {}
 }
 
 async function initDashboard() {
@@ -3748,9 +3405,7 @@ function _refreshLocalCountdownTick() {
                 });
                 if (removedAny) {
                     lastRenderedHashes.indexSchedules = null;
-                    withPreservedScroll(listEl, () => {
-                        applyRouteFilter();
-                    });
+                    refreshActiveIndexSchedules();
                 }
             }
         } else if (page === 'display') {
@@ -3781,9 +3436,7 @@ function _refreshLocalCountdownTick() {
                 });
                 if (removedAny) {
                     lastRenderedHashes.displaySchedules = null;
-                    withPreservedScroll(listEl, () => {
-                        applyRouteFilter();
-                    });
+                    fetchSchedulesDisplay();
                 }
             }
         }
@@ -3845,54 +3498,53 @@ async function fetchSchedulesDisplay() {
     if (!stopId) return;
 
     try {
+        const hasFilterNow = selectedRouteFilters.size > 0 || (selectedQuaiMode === 'q0' || selectedQuaiMode === 'q1');
         let schedules = [];
+        let missingTheo = [];
         try {
             const boardData = await fetchStopBoardData(stopId, 120);
-            if (boardData && boardData.ok) {
+            if (!boardData) return;
+            if (Array.isArray(boardData.routes) && boardData.routes.length > 0) {
+                syncRouteDirections(boardData.routes);
+                const badgesBox = document.getElementById('display-stop-badges');
+                if (badgesBox && !badgesBox.querySelector('.badge')) {
+                    badgesBox.innerHTML = renderStopBadges(boardData.routes, true);
+                }
+            }
+            if (boardData.ok) {
                 const rawSched = Array.isArray(boardData.schedules) ? boardData.schedules : [];
-                schedules = sortSchedulesByRealArrival(mergeAndSaveFutureSchedules(stopId, rawSched));
+                schedules = hasFilterNow
+                    ? sortSchedulesByRealArrival(rawSched)
+                    : sortSchedulesByRealArrival(mergeAndSaveFutureSchedules(stopId, rawSched));
+                missingTheo = Array.isArray(boardData.missing_theoretical) ? boardData.missing_theoretical : [];
             } else {
                 schedules = sortSchedulesByRealArrival(getCachedFutureSchedules(stopId));
             }
-        } catch (_) {
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
             schedules = sortSchedulesByRealArrival(getCachedFutureSchedules(stopId));
         }
-        syncRouteDirections(null, schedules);
+
         updateAllServerFooters();
         const container = document.getElementById('schedules-body');
         if (!container) return;
-
-        if (schedules.length === 0) {
-            const _theoEmpty = renderMissingLinesNextPassageHtml(stopId, []);
-            const _msgHtml = _theoEmpty ? '' : '<div>Aucun passage prévu pour le moment.</div>';
-            container.innerHTML = `<div class="filter-empty-card" style="text-align: center; color: var(--text-muted); padding: ${_theoEmpty ? '16px' : '32px'} 20px; background: rgba(255,255,255,0.04); border-radius: 16px;">${_msgHtml}${_theoEmpty}</div>`;
-            return;
-        }
 
         const headerRight = document.querySelector('.display-header-right');
         if (headerRight && !headerRight.querySelector('.btn-quai-cycle')) {
             headerRight.insertAdjacentHTML('afterbegin', renderQuaiCycleButtonHtml());
         }
         updateQuaiButtonsUI();
+        applyRouteFilter();
 
-        const activeQuaiId = getActiveQuaiStopId();
-        const visibleSchedules = activeQuaiId
-            ? schedules.filter(s => s.source === 'sncf_ter' || (s.stop_id || '').trim() === activeQuaiId)
-            : schedules;
+        const dispSig = `${stopId}::${serializeRouteFilters() || ''}|${selectedQuaiMode}::${computeSchedulesListSignature(schedules)}::${JSON.stringify(missingTheo)}`;
+        if (lastRenderedHashes.displaySchedules === dispSig && (container.querySelector('.board-card') || container.querySelector('.filter-empty-card'))) {
+            return;
+        }
 
-        const dispSig = `${stopId}::${activeQuaiId || 'all'}::${computeSchedulesListSignature(visibleSchedules)}`;
-        if (lastRenderedHashes.displaySchedules === dispSig && container.querySelector('.board-card')) {
-            applyRouteFilter();
-        } else if (container.querySelector('.board-card') && smartSyncDepartureCards(container, visibleSchedules, true)) {
-            lastRenderedHashes.displaySchedules = dispSig;
-            prefetchVehicleTimelinesFromSchedules(visibleSchedules, 12);
-            applyRouteFilter();
-        } else {
-            withPreservedScroll(container, () => {
-                container.innerHTML = visibleSchedules.map((s, i) => buildDepartureCardHtml(s, i, true)).join('');
-                lastRenderedHashes.displaySchedules = dispSig;
-                applyRouteFilter();
-            });
+        renderBoardListState(container, schedules, missingTheo, true);
+        lastRenderedHashes.displaySchedules = dispSig;
+        if (schedules.length > 0) {
+            prefetchVehicleTimelinesFromSchedules(schedules, 12);
         }
     } catch (e) { console.error("Erreur de rafraîchissement panneau", e); }
 }
@@ -4472,6 +4124,9 @@ function _resolveTimelineStopRoutes(stopObj) {
 }
 
 function _getTimelineStopBadgesHtml(stopObj) {
+    const tripId = typeof currentTripId === "string" ? currentTripId : "";
+    const isLioTrip = tripId.startsWith("lio_car:") || (stopObj && stopObj.source === "lio_car");
+    if (isLioTrip) return '';
     const routes = _resolveTimelineStopRoutes(stopObj);
     if (!routes.length) return '';
     return `<div class="tl-stop-badges">` +
@@ -4919,8 +4574,11 @@ function syncEmptySavedStopsLayout() {
         list.style.display = "none";
         return;
       }
+      const dedupedItems = (typeof _dedupSearchItems === "function")
+        ? _dedupSearchItems(items, false)
+        : items;
       list.innerHTML = "";
-      items.forEach((s, i) => {
+      dedupedItems.forEach((s, i) => {
         const li = document.createElement("li");
         const isStreet = isStreetSearchItem(s);
         li.className = isStreet ? "stop-result-item is-street-result" : "stop-result-item";
@@ -4969,7 +4627,11 @@ function syncEmptySavedStopsLayout() {
           li.onclick = () => window.selectStop(s.stop_id, s.stop_name, false, s.commune || "");
         }
         list.appendChild(li);
+        if (typeof _applyStopBadgeStackingIfTruncated === "function") {
+          _applyStopBadgeStackingIfTruncated(li);
+        }
       });
+      if (typeof dedupStopResultsDom === "function") dedupStopResultsDom();
       list.style.display = "block";
     } catch (e) {
       if (e && e.name === "AbortError") return;
@@ -5383,14 +5045,58 @@ function _hideItinSuggestions(exceptKind = null) {
   });
 }
 
+function _ensureItinerarySelectedCards() {
+  ["from", "to"].forEach((kind) => {
+    const box = document.getElementById(kind === "from" ? "itin-from-search-box" : "itin-to-search-box");
+    const group = document.querySelector(kind === "from" ? ".itin-field-from" : ".itin-field-to");
+    const cardId = kind === "from" ? "itin-from-selected-card" : "itin-to-selected-card";
+    if (!group || document.getElementById(cardId)) return;
+    const card = document.createElement("div");
+    card.id = cardId;
+    card.className = "itin-selected-card";
+    card.style.display = "none";
+    card.onclick = () => reopenItineraryStopSearch(kind);
+    if (box) box.insertAdjacentElement("afterend", card);
+    else group.appendChild(card);
+  });
+}
+
+function reopenItineraryStopSearch(kind) {
+  if (kind === "from") itinSelectedFrom = null;
+  else itinSelectedTo = null;
+  itinLastRawOptions = null;
+  _syncItinSelectionCards();
+  const inp = document.getElementById(kind === "from" ? "itin-from-input" : "itin-to-input");
+  if (inp) { inp.value = ""; inp.focus(); }
+  _syncItinInputButtons(kind);
+  onItineraryStopInput(kind, { type: "focus" });
+}
+
+function _syncItinSelectionCards() {
+  _ensureItinerarySelectedCards();
+  ["from", "to"].forEach((kind) => {
+    const sel = kind === "from" ? itinSelectedFrom : itinSelectedTo;
+    const box = document.getElementById(kind === "from" ? "itin-from-search-box" : "itin-to-search-box");
+    const card = document.getElementById(kind === "from" ? "itin-from-selected-card" : "itin-to-selected-card");
+    if (!box || !card) return;
+    if (!sel || !sel.id) { card.style.display = "none"; box.style.display = ""; return; }
+    const vm = buildStopRowViewModel({ stop_id: sel.id, stop_name: sel.name, commune: sel.commune || "", kind: sel.kind || "stop", routes: sel.routes || [], is_pastel_plus: sel.is_pastel_plus });
+    const routesHtml = vm.routes.length ? `<div class="itin-selected-card-routes">${renderStopBadges(vm.routes)}</div>` : "";
+    const iconHtml = vm.isStation ? `<span class="station-result-badge" aria-hidden="true">${SEARCH_STATION_SVG}</span>` : (vm.isCoach ? `<span class="station-result-badge is-lio-coach" aria-hidden="true">${SEARCH_COACH_SVG}</span>` : "");
+    const clearLabel = kind === "from" ? "Effacer le départ" : "Effacer l'arrivée";
+    card.innerHTML = `<div class="itin-stop-lead">${iconHtml}<div class="itin-selected-card-main"><span class="itin-selected-card-title">${escapeHtml(vm.name)}</span>${routesHtml}</div></div><div class="itin-selected-card-actions"><button type="button" class="clear-input-btn" style="position:static;transform:none;display:inline-flex;" aria-label="${clearLabel}" onclick="event.stopPropagation(); clearItineraryStopInput('${kind}')">${renderUiIconSvg("close", 14)}</button></div>`;
+    box.style.display = "none";
+    card.style.display = "flex";
+  });
+}
+
 function clearItineraryStopInput(kind) {
   const inp = document.getElementById(kind === "from" ? "itin-from-input" : "itin-to-input");
   if (kind === "from") itinSelectedFrom = null;
   else itinSelectedTo = null;
-  if (inp) {
-    inp.value = "";
-    inp.focus();
-  }
+  itinLastRawOptions = null;
+  _syncItinSelectionCards();
+  if (inp) { inp.value = ""; inp.focus(); }
   _syncItinInputButtons(kind);
   onItineraryStopInput(kind);
 }
@@ -5417,10 +5123,15 @@ function openItineraryModal() {
   const modal = document.getElementById("itinerary-modal");
   if (!modal) return;
   _ensureItineraryPastelCheckbox();
+  if (itinNetworkMode === "pastel_plus" && !window.TER_PASTEL_STATIONS && typeof loadTerPastelStations === "function") {
+    loadTerPastelStations().then(() => _purgeIncompatibleItinerarySelections());
+  }
+  _purgeIncompatibleItinerarySelections();
   modal.classList.remove("is-closing");
   delete modal.dataset.closing;
   modal.style.display = "block";
   setItineraryTimeNow();
+  _syncItinSelectionCards();
   _syncItinInputButtons("from");
   _syncItinInputButtons("to");
   _syncItinStrategyBarVisibility(itinLastRawOptions);
@@ -5451,14 +5162,54 @@ function setItineraryMode(mode) {
   }
 }
 
-function pickItineraryStop(kind, stopId, stopName) {
+function pickItineraryStop(kind, stopId, stopName, stopKind = "", isPastelPlus = null, routes = null, commune = "") {
   const inp = document.getElementById(kind === "from" ? "itin-from-input" : "itin-to-input");
-  if (kind === "from") itinSelectedFrom = { id: stopId, name: stopName };
-  else itinSelectedTo = { id: stopId, name: stopName };
+  const sidStr = String(stopId || "");
+  const inferredKind = stopKind || (sidStr.startsWith("lio_stop:") ? "lio_stop" : (sidStr.startsWith("StopArea:OCE") ? "station" : "stop"));
+  let resolvedRoutes = Array.isArray(routes) ? routes : [];
+  if (!resolvedRoutes.length && sidStr && typeof getSavedState === "function") {
+    const cached = (getSavedState().stop_routes_cache || {})[sidStr];
+    if (Array.isArray(cached) && cached.length) resolvedRoutes = cached;
+  }
+  const entry = { id: stopId, name: stopName, stop_id: stopId, stop_name: stopName, kind: inferredKind, is_pastel_plus: isPastelPlus, routes: resolvedRoutes, commune: commune || "" };
+  if (kind === "from") itinSelectedFrom = entry;
+  else itinSelectedTo = entry;
   itinLastRawOptions = null;
   if (inp) inp.value = stopName;
+  _syncItinSelectionCards();
   _syncItinInputButtons(kind);
   _hideItinSuggestions(null);
+  if (!resolvedRoutes.length && sidStr && typeof fetchStopRoutes === "function") {
+    fetchStopRoutes(sidStr).then((fetched) => {
+      if (!Array.isArray(fetched) || !fetched.length) return;
+      const cur = kind === "from" ? itinSelectedFrom : itinSelectedTo;
+      if (cur && cur.id === sidStr) { cur.routes = fetched; _syncItinSelectionCards(); }
+    }).catch(() => {});
+  }
+}
+
+function _dedupSearchItems(items, isFavList) {
+  if (!Array.isArray(items) || isFavList) return items || [];
+  const seen = new Map();
+  const norm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  for (const it of items) {
+    if (!it) continue;
+    const isStreet = typeof isStreetSearchItem === "function" && isStreetSearchItem(it);
+    const title = norm(isStreet ? (it.street_name || it.label) : (it.stop_name || it.label || it.name || it.stop_id || it.id));
+    const comm = norm(it.commune || "");
+    const routes = Array.isArray(it.routes) ? it.routes.map(r => norm(r && (r.route_short_name || r.route_name || r))).filter(Boolean).sort().join(",") : "";
+    const kindTag = isStreet ? "street" : ((typeof isLioStopSearchItem === "function" && isLioStopSearchItem(it)) ? "lio" : "stop");
+    const key = `${kindTag}|${title}|${comm}|${routes}`;
+    if (!seen.has(key)) {
+      seen.set(key, it);
+    } else {
+      const prev = seen.get(key);
+      const prevSid = String(prev.stop_id || prev.id || "");
+      const curSid = String(it.stop_id || it.id || "");
+      if (!prevSid && curSid) seen.set(key, it);
+    }
+  }
+  return Array.from(seen.values());
 }
 
 function _fillStopListElement(listEl, kind, items, fallbackCommune = "", isFavList = false) {
@@ -5467,7 +5218,7 @@ function _fillStopListElement(listEl, kind, items, fallbackCommune = "", isFavLi
   const starSvg = isFavList
     ? `<svg class="itin-fav-star" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`
     : "";
-  items.slice(0, 8).forEach((s, i) => {
+  _dedupSearchItems(items, isFavList).slice(0, 8).forEach((s, i) => {
     const isStreet = !isFavList && isStreetSearchItem(s);
     const li = document.createElement("li");
     li.className = isStreet ? "stop-result-item is-street-result" : "stop-result-item";
@@ -5485,53 +5236,40 @@ function _fillStopListElement(listEl, kind, items, fallbackCommune = "", isFavLi
       `;
       li.onclick = () => {
         _hideItinSuggestions(null);
-        if (typeof window.openNearbyModalForCoords === "function") {
-          window.openNearbyModalForCoords(s.lat, s.lon, title, kind === "to" ? "itin-to" : "itin-from");
+        const target = kind === "to" ? "itin-to" : "itin-from";
+        const lat = Number(s.lat);
+        const lon = Number(s.lon);
+        if (typeof window.openNearbyModalForCoords === "function" && Number.isFinite(lat) && Number.isFinite(lon)) {
+          window.openNearbyModalForCoords(lat, lon, title, target);
+          const m = document.getElementById("nearby-modal");
+          if (m) {
+            m.style.zIndex = "2400";
+            m.classList.remove("is-closing");
+            delete m.dataset.closing;
+            m.style.display = "block";
+          }
+        } else if (typeof window.openNearbyModal === "function") {
+          window.openNearbyModal(target);
         }
       };
-    } else if (!isFavList && (isStationSearchItem(s) || isLioStopSearchItem(s))) {
-      const isLioCoach = isLioStopSearchItem(s);
-      const sid = s.stop_id || s.id || "";
-      const sname = s.stop_name || s.name || sid;
-      const commune = s.commune || fallbackCommune || "";
-      const communeHtml = commune ? `<span class="stop-result-commune">${escapeHtml(commune)}</span>` : "";
-      const badgesHtml = typeof renderStopBadges === "function" ? renderStopBadges(s.routes || []) : "";
-      li.className = isLioCoach ? "stop-result-item is-station-result is-lio-stop-result" : "stop-result-item is-station-result";
-      li.innerHTML = `
-        <div class="itin-stop-lead">
-          <span class="station-result-badge${isLioCoach ? " is-lio-coach" : ""}" aria-hidden="true">${isLioCoach ? SEARCH_COACH_SVG : SEARCH_STATION_SVG}</span>
-          <div class="stop-result-main">
-            <span class="stop-result-name">${escapeHtml(sname)}</span>
-            ${communeHtml}
-          </div>
-        </div>
-        ${badgesHtml}
-      `;
-      if (sid) li.appendChild(_createQuickFavButton(sid, sname, commune, isLioCoach ? "lio_stop" : "station"));
-      li.onclick = () => pickItineraryStop(kind, sid, sname);
     } else {
-      const sid = s.stop_id || s.id || "";
-      const sname = s.stop_name || s.name || sid;
-      const commune = s.commune || fallbackCommune || "";
-      const communeHtml = commune ? `<span class="stop-result-commune">${escapeHtml(commune)}</span>` : "";
-      const badgesHtml = typeof renderStopBadges === "function" ? renderStopBadges(s.routes || []) : "";
-      li.innerHTML = `
-        <div class="itin-stop-lead">
-          ${starSvg}
-          <div class="stop-result-main">
-            <span class="stop-result-name">${escapeHtml(sname)}</span>
-            ${communeHtml}
-          </div>
-        </div>
-        ${badgesHtml}
-      `;
-      if (!isFavList && sid) li.appendChild(_createQuickFavButton(sid, sname, commune, s.kind || "stop"));
-      li.onclick = () => pickItineraryStop(kind, sid, sname);
+      const vm = buildStopRowViewModel(s, fallbackCommune);
+      li.className = vm.isCoach ? "stop-result-item is-station-result is-lio-stop-result" : (vm.isStation ? "stop-result-item is-station-result" : "stop-result-item");
+      li.innerHTML = renderStopRowContentHtml(vm);
+      if (isFavList && starSvg) {
+        const lead = li.querySelector(".itin-stop-lead");
+        if (lead) lead.insertAdjacentHTML("afterbegin", starSvg);
+      }
+      if (!isFavList && vm.sid) li.appendChild(_createQuickFavButton(vm.sid, vm.name, vm.commune, vm.kind));
+      li.onclick = () => pickItineraryStop(kind, vm.sid, vm.name, vm.kind, vm.isPastelPlus, vm.routes, vm.commune);
     }
     listEl.appendChild(li);
   });
-  listEl.style.display = "block";
+  listEl.style.display = listEl.children.length ? "block" : "none";
 }
+
+let _itinSearchAbortCtrl = null;
+let _itinSearchReqSeq = 0;
 
 function onItineraryStopInput(kind, ev) {
   _hideItinSuggestions(kind);
@@ -5547,7 +5285,7 @@ function onItineraryStopInput(kind, ev) {
   const q = inp.value;
 
   if (!q.trim()) {
-    const favs = _getSavedFavoritesSafe();
+    const favs = _getSavedFavoritesSafe().filter((f) => isItemAllowedForItinNetwork(f, itinNetworkMode));
     if (favs.length > 0) {
       _fillStopListElement(box, kind, favs, "", true);
       return;
@@ -5564,17 +5302,24 @@ function onItineraryStopInput(kind, ev) {
   }
 
   clearTimeout(itinSearchTimer);
+  const reqSeq = ++_itinSearchReqSeq;
+  const activeMode = (itinNetworkMode === "pastel_plus" || itinNetworkMode === "lio") ? itinNetworkMode : "pastel";
   itinSearchTimer = setTimeout(async () => {
+    if (_itinSearchAbortCtrl) {
+      try { _itinSearchAbortCtrl.abort(); } catch (_) {}
+    }
+    const ctrl = new AbortController();
+    _itinSearchAbortCtrl = ctrl;
     try {
-      const stops = (kind === "to" && itinNetworkMode === "lio")
-        ? await (await fetch(`/api/itinerary/destinations?q=${encodeURIComponent(q)}&mode=lio`)).json()
-        : await fetchUnifiedSearch(q);
+      const stops = await fetchUnifiedSearch(q, ctrl.signal, activeMode);
+      if (reqSeq !== _itinSearchReqSeq) return;
       if (!Array.isArray(stops) || stops.length === 0) {
         box.style.display = "none";
         return;
       }
       _fillStopListElement(box, kind, stops);
-    } catch (_) {
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
       box.style.display = "none";
     }
   }, 180);
@@ -5642,6 +5387,41 @@ function _syncItinStrategyBarVisibility(rawOpts) {
   bar.classList.toggle("hidden", allIdentical);
 }
 
+function _getItinStopTransportKind(leg, side = "from") {
+  if (!leg || typeof leg !== "object") return "tisseo";
+  const src = String(leg.source || "").toLowerCase();
+  const mode = String(leg.mode || "").toLowerCase();
+  const rName = String(leg.route_name || "").trim().toUpperCase();
+  const sid = String((side === "to" ? leg.to_stop_id : leg.from_stop_id) || "").trim();
+  if (src === "lio_car" || mode === "coach" || sid.startsWith("lio_stop:") || rName.startsWith("LIO ") || rName === "LIO") {
+    return "coach";
+  }
+  if (src === "sncf_ter" || src === "lio_ter" || mode === "train" || rName === "TER" || sid.startsWith("StopArea:OCE")) {
+    return "train";
+  }
+  return "tisseo";
+}
+
+function _renderItinStopLabelHtml(label, transportKind = "tisseo") {
+  const safeTxt = escapeHtml(label || "");
+  if (transportKind === "train") {
+    return `<span class="itin-tl-stop-wrap"><span class="itin-tl-mode-icon" aria-hidden="true">${SEARCH_STATION_SVG}</span><span class="itin-tl-stop-txt">${safeTxt}</span></span>`;
+  }
+  if (transportKind === "coach") {
+    return `<span class="itin-tl-stop-wrap"><span class="itin-tl-mode-icon" aria-hidden="true">${SEARCH_COACH_SVG}</span><span class="itin-tl-stop-txt">${safeTxt}</span></span>`;
+  }
+  return `<span class="itin-tl-stop-wrap"><span class="itin-tl-stop-txt">${safeTxt}</span></span>`;
+}
+
+function _normItinStopCompare(val) {
+  return String(val || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 function _renderItineraryOptionsList(rawOpts) {
   _syncItinStrategyBarVisibility(rawOpts);
   const out = document.getElementById("itin-results");
@@ -5668,18 +5448,19 @@ function _renderItineraryOptionsList(rawOpts) {
       const rowPosClass = li === 0 ? (legs.length === 1 ? "is-only" : "is-first") : "";
 
       if (li === 0) {
+        const startKind = _getItinStopTransportKind(l, "from");
         rowsHtml.push(`
           <div class="itin-tl-row ${rowPosClass}">
             <div class="itin-tl-start-line">
-              <span>${fromLabel || "Départ"}</span>
+              ${_renderItinStopLabelHtml(fromLabel || "Départ", startKind)}
               <span class="itin-tl-time-pill">${_fmtSecToClock(l.depart_time)}</span>
             </div>
             <div class="itin-tl-leg-card">
               <div class="itin-tl-leg-row">
                 <div class="itin-tl-dir-pill" style="background-color:#${l.route_color || "e63967"};color:#${l.route_text_color || "ffffff"};">
-                <span class="itin-tl-dir-code">${l.route_name}</span>
+                <span class="itin-tl-dir-code">${escapeHtml(l.route_name || "")}</span>
                 <span class="itin-tl-dir-sep">-</span>
-                <span class="itin-tl-dir-text">${destLabel}</span>
+                <span class="itin-tl-dir-text">${escapeHtml(destLabel)}</span>
               </div>
                 <span class="itin-tl-leg-dur"><svg class="delay-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>${Math.max(1, Math.round(((l.arrive_time || l.depart_time) - l.depart_time) / 60))} min</span></span>
               </div>
@@ -5689,21 +5470,39 @@ function _renderItineraryOptionsList(rawOpts) {
 
       if (li < legs.length - 1) {
         const nextLeg = legs[li + 1];
-        const xferStop = l.to_stop_name || nextLeg?.from_stop_name || "cet arrêt";
-        const waitMin = Math.max(1, Math.round(((nextLeg?.depart_time || l.arrive_time) - l.arrive_time) / 60));
+        const arrStop = (l.to_stop_name || "").trim();
+        const depStop = (nextLeg?.from_stop_name || "").trim();
+        const arrKind = _getItinStopTransportKind(l, "to");
+        const depKind = _getItinStopTransportKind(nextLeg, "from");
+        const isWalkTransfer = Boolean(
+          (arrStop && depStop && _normItinStopCompare(arrStop) !== _normItinStopCompare(depStop)) ||
+          (arrKind !== depKind)
+        );
+        const xferHtml = isWalkTransfer
+          ? `<div class="itin-tl-xfer-walk-group">
+              <div class="itin-tl-xfer-card is-walk-step is-walk-arr">
+                ${_renderItinStopLabelHtml(arrStop || depStop || "cet arrêt", arrKind)}
+                <span class="itin-tl-wait-pill">${_fmtSecToClock(l.arrive_time)}</span>
+              </div>
+              <div class="itin-tl-xfer-card is-walk-step is-walk-dep">
+                ${_renderItinStopLabelHtml(depStop || arrStop || "cet arrêt", depKind)}
+                <span class="itin-tl-wait-pill">${_fmtSecToClock(nextLeg?.depart_time)}</span>
+              </div>
+            </div>`
+          : `<div class="itin-tl-xfer-card">
+              ${_renderItinStopLabelHtml(arrStop || depStop || "cet arrêt", depKind)}
+              <span class="itin-tl-wait-pill">${_fmtSecToClock(l.arrive_time)} → ${_fmtSecToClock(nextLeg?.depart_time)}</span>
+            </div>`;
         const nextDest = nextLeg?.headsign || nextLeg?.to_stop_name || "Direction";
         rowsHtml.push(`
           <div class="itin-tl-row">
-            <div class="itin-tl-xfer-card">
-              <span>${xferStop}</span>
-              <span class="itin-tl-wait-pill">${_fmtSecToClock(l.arrive_time)} → ${_fmtSecToClock(nextLeg?.depart_time)}</span>
-            </div>
+            ${xferHtml}
             <div class="itin-tl-leg-card">
               <div class="itin-tl-leg-row">
                 <div class="itin-tl-dir-pill" style="background-color:#${nextLeg?.route_color || "e63967"};color:#${nextLeg?.route_text_color || "ffffff"};">
-                <span class="itin-tl-dir-code">${nextLeg?.route_name || ""}</span>
+                <span class="itin-tl-dir-code">${escapeHtml(nextLeg?.route_name || "")}</span>
                 <span class="itin-tl-dir-sep">-</span>
-                <span class="itin-tl-dir-text">${nextDest}</span>
+                <span class="itin-tl-dir-text">${escapeHtml(nextDest)}</span>
               </div>
                 <span class="itin-tl-leg-dur"><svg class="delay-icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg><span>${Math.max(1, Math.round(((nextLeg?.arrive_time || nextLeg?.depart_time || 0) - (nextLeg?.depart_time || 0)) / 60))} min</span></span>
               </div>
@@ -5714,10 +5513,11 @@ function _renderItineraryOptionsList(rawOpts) {
 
     const lastLeg = legs[legs.length - 1];
     const finalStopName = lastLeg?.to_stop_name || arrNameFallback;
+    const endKind = _getItinStopTransportKind(lastLeg, "to");
     rowsHtml.push(`
       <div class="itin-tl-row is-last">
         <div class="itin-tl-end-card">
-          <span>${finalStopName}</span>
+          ${_renderItinStopLabelHtml(finalStopName, endKind)}
           <span class="itin-tl-time-pill">${_fmtSecToClock(o.arrive_time)}</span>
         </div>
       </div>`);
@@ -5735,7 +5535,6 @@ function _renderItineraryOptionsList(rawOpts) {
       </div>`;
   }).join("");
 }
-
 
 let itinNetworkMode = (() => {
   try {
@@ -5762,17 +5561,17 @@ function syncItineraryNetworkModeUI() {
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
   const pastelBtnSlot = document.getElementById("itin-pastel-label-slot");
-  if (pastelBtnSlot && typeof _PASTEL_ONLY_SVG !== "undefined" && !pastelBtnSlot.dataset.hydrated) {
+  if (pastelBtnSlot && typeof _PASTEL_ONLY_SVG !== "undefined" && true) {
     pastelBtnSlot.innerHTML = _PASTEL_ONLY_SVG;
     pastelBtnSlot.dataset.hydrated = "1";
   }
   const pillSlot = document.getElementById("itin-pastel-pill-slot");
-  if (pillSlot && typeof _TER_PASTEL_WORDMARK_SVG !== "undefined" && !pillSlot.dataset.hydrated) {
+  if (pillSlot && typeof _TER_PASTEL_WORDMARK_SVG !== "undefined" && true) {
     pillSlot.innerHTML = _TER_PASTEL_WORDMARK_SVG;
     pillSlot.dataset.hydrated = "1";
   }
   const lioBtnSlot = document.getElementById("itin-lio-label-slot");
-  if (lioBtnSlot && typeof _LIO_LETTERS_SVG !== "undefined" && !lioBtnSlot.dataset.hydrated) {
+  if (lioBtnSlot && typeof _LIO_LETTERS_SVG !== "undefined" && true) {
     lioBtnSlot.innerHTML = _LIO_LETTERS_SVG;
     lioBtnSlot.dataset.hydrated = "1";
   }
@@ -5781,7 +5580,36 @@ function syncItineraryNetworkModeUI() {
   itinIncludeTerPastel = itinNetworkMode === "pastel_plus";
 }
 
-window.setItineraryNetworkMode = function(mode) {
+function _purgeIncompatibleItinerarySelections() {
+  let cleared = false;
+  if (itinSelectedFrom && !isItemAllowedForItinNetwork(itinSelectedFrom, itinNetworkMode, false)) {
+    itinSelectedFrom = null;
+    const fromInp = document.getElementById("itin-from-input");
+    if (fromInp) fromInp.value = "";
+    _syncItinSelectionCards();
+    _syncItinInputButtons("from");
+    cleared = true;
+  }
+  if (itinSelectedTo && !isItemAllowedForItinNetwork(itinSelectedTo, itinNetworkMode, false)) {
+    itinSelectedTo = null;
+    const toInp = document.getElementById("itin-to-input");
+    if (toInp) toInp.value = "";
+    _syncItinSelectionCards();
+    _syncItinInputButtons("to");
+    cleared = true;
+  }
+  if (cleared) {
+    itinLastRawOptions = null;
+    document.getElementById("itin-strategy-bar")?.classList.add("hidden");
+    const out = document.getElementById("itin-results");
+    if (out) {
+      out.innerHTML = `<div class="itin-empty-hint">Sélectionnez un départ et une arrivée puis lancez la recherche.</div>`;
+    }
+  }
+  return cleared;
+}
+
+window.setItineraryNetworkMode = async function(mode) {
   itinNetworkMode = (mode === "pastel_plus" || mode === "lio") ? mode : "pastel";
   if (typeof updateSavedState === "function") {
     updateSavedState({
@@ -5790,28 +5618,19 @@ window.setItineraryNetworkMode = function(mode) {
     });
   }
   syncItineraryNetworkModeUI();
+  clearTimeout(itinSearchTimer);
+  if (_itinSearchAbortCtrl) {
+    try { _itinSearchAbortCtrl.abort(); } catch (_) {}
+    _itinSearchAbortCtrl = null;
+  }
+  _itinSearchReqSeq++;
   _hideItinSuggestions(null);
 
-  const toSid = String(itinSelectedTo?.id || "");
-  const isSncfStation = toSid.startsWith("StopArea:OCE");
-  const toUic = isSncfStation ? toSid.replace(/^StopArea:OCE/i, "") : "";
-  const pastelStations = window.TER_PASTEL_STATIONS || {};
-  const isPastelPlusStation = Boolean(toUic && Object.prototype.hasOwnProperty.call(pastelStations, toUic));
-  const destIncompatible =
-    (itinNetworkMode === "pastel" && isSncfStation) ||
-    (itinNetworkMode === "pastel_plus" && isSncfStation && !isPastelPlusStation);
+  if (itinNetworkMode === "pastel_plus" && !window.TER_PASTEL_STATIONS && typeof loadTerPastelStations === "function") {
+    await loadTerPastelStations();
+  }
 
-  if (destIncompatible) {
-    itinSelectedTo = null;
-    itinLastRawOptions = null;
-    const toInp = document.getElementById("itin-to-input");
-    if (toInp) toInp.value = "";
-    _syncItinInputButtons("to");
-    document.getElementById("itin-strategy-bar")?.classList.add("hidden");
-    const out = document.getElementById("itin-results");
-    if (out) {
-      out.innerHTML = `<div class="itin-empty-hint">Sélectionnez un départ et une arrivée puis lancez la recherche.</div>`;
-    }
+  if (_purgeIncompatibleItinerarySelections()) {
     return;
   }
 
@@ -5956,8 +5775,11 @@ async function runItinerarySearch(ev) {
         route_color: l.route_color,
         route_text_color: l.route_text_color,
         source: l.source || "",
+        mode: l.mode || "",
         headsign: l.last_stop_name || "",
+        from_stop_id: l.from_stop_id || "",
         from_stop_name: l.from_stop_name || "",
+        to_stop_id: l.to_stop_id || "",
         to_stop_name: l.to_stop_name || "",
         depart_time: Number(l.dep_ts || l.dep_arrival_time || 0),
         arrive_time: Number(l.arr_ts || l.arr_arrival_time || 0)
@@ -5976,7 +5798,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (modal) {
     modal.addEventListener("click", (ev) => {
       if (ev.target === modal) closeItineraryModal();
-      else if (!ev.target.closest(".itin-field-group")) _hideItinSuggestions(null);
+      else if (!ev.target.closest(".itin-field-from, .itin-field-to")) _hideItinSuggestions(null);
     });
   }
 });
@@ -7450,32 +7272,11 @@ function renderTerPastelBadgeForItem(itemOrSource) {
 }
 /* ter-pastel-badge-wired */
 
-const _PASTEL_ONLY_SVG = `<svg class="itin-net-pastel-svg" viewBox="0 0 90 30" height="14" aria-label="Pastel" role="img" focusable="false">
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path stroke="#f8fafc" stroke-width="3.05" d="M7.5 24.2 C7.8 18.2 8.1 11.4 8.3 5.8 C13.8 5.2 18.6 6.8 18.4 11.2 C18.2 15.5 13.4 16.9 8.2 16.4"/>
-    <path stroke="#f8fafc" stroke-width="2.85" d="M32.4 15.4 C30.5 12.6 24.2 13.0 23.6 18.2 C23.1 22.7 28.4 24.2 32.1 20.4 M32.6 13.8 C32.3 17.5 32.2 21.1 33.1 23.6"/>
-    <path stroke="#f8fafc" stroke-width="2.85" d="M46.6 14.3 C44.2 12.7 39.2 13.3 39.3 16.2 C39.4 19.1 46.8 18.7 46.7 21.9 C46.6 24.6 41.2 24.7 38.4 23.1"/>
-    <path stroke="#f8fafc" stroke-width="2.85" d="M55.4 7.6 C55.0 12.8 54.5 18.6 55.0 21.9 C55.4 24.0 57.6 24.2 59.8 23.2 M51.3 13.9 C54.1 13.7 57.4 13.5 60.1 13.3"/>
-    <path stroke="#f8fafc" stroke-width="2.85" d="M64.8 18.5 C68.8 18.6 74.2 17.7 74.0 14.9 C73.8 12.5 67.2 12.5 65.2 16.8 C63.5 20.5 66.4 24.2 73.2 23.2"/>
-    <path stroke="#f8fafc" stroke-width="2.95" d="M80.4 23.6 C81.6 18.2 83.6 11.4 85.4 5.6"/>
-  </g>
-</svg>`;
+const _PASTEL_ONLY_SVG = `<svg class="itin-net-pastel-svg" viewBox="0 0 128 54" height="19" aria-label="Pastel" role="img" focusable="false"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="#f8fafc" stroke-width="4.4" d="M8 18 L12.5 49 M8.5 18.5 C16.5 16 23.5 18.5 23 25 C22.5 31.5 16 35.5 11 36.5"/><path stroke="#f8fafc" stroke-width="4.2" d="M29 28.5 C34.5 25.5 40.5 27.5 39.8 34.5 C39.3 39.5 36.5 44.5 34.5 48.5 M38.2 38 C32.5 35.5 25.5 37.5 25 42.5 C24.6 46.5 30 48 35.5 44.5"/><path stroke="#f8fafc" stroke-width="4.2" d="M55 22.5 C50 25 46.5 28.5 47 32 C47.5 35.5 52.5 37 51.5 41.5 C50.5 45 47 47 43.5 48"/><path stroke="#f8fafc" stroke-width="4.3" d="M66 19.5 C64.5 29 63 39 62 48.5 M57 29.5 L72.5 28.8"/><path stroke="#f8fafc" stroke-width="4.2" d="M76.5 39.5 C83 37.5 90.5 35 90.5 31 C90.5 27.5 84.5 27 79.5 31 C74.5 35.5 73.5 44 78.5 47.5 C82.5 50 87.5 48.5 90 46"/><path stroke="#f8fafc" stroke-width="4.3" d="M105.5 16.5 C103 24 98 37.5 98 44 C98 48.5 101 50.5 104.5 50"/><path stroke="#f8fafc" stroke-width="3.6" d="M97.5 16.5 C98.5 19.5 99.5 22 100 24.5"/><path stroke="#f8fafc" stroke-width="3.6" d="M114.5 19.5 C112 21.5 110 23 108 25"/><circle cx="93.5" cy="9" r="3.4" stroke="#f39c12" stroke-width="2.7"/><circle cx="108.5" cy="9" r="3.4" stroke="#f39c12" stroke-width="2.7"/><circle cx="121" cy="16" r="3.4" stroke="#f39c12" stroke-width="2.7"/></g></svg>`;
 
-const _LIO_LETTERS_SVG = `<svg class="lio-wordmark-svg" viewBox="66 1.5 88 56.5" height="16" aria-label="liO" role="img" focusable="false">
-  <path fill="#ffffff" d="M125.26 2A27.71 27.71 0 1 0 153 29.69 27.74 27.74 0 0 0 125.26 2zm0 46.74a19 19 0 1 1 19-19 19.06 19.06 0 0 1-19 18.98zM71.32 2.34A4.34 4.34 0 0 0 67 6.68v46a4.34 4.34 0 0 0 8.68 0v-46a4.34 4.34 0 0 0-4.36-4.34zM86.55 14.79a4.34 4.34 0 0 0-4.34 4.34v33.58a4.34 4.34 0 0 0 8.68 0V19.13a4.34 4.34 0 0 0-4.34-4.34zM91.24 7a4.69 4.69 0 1 1-4.69-4.7A4.69 4.69 0 0 1 91.24 7z"/>
-</svg>`;
+const _LIO_LETTERS_SVG = `<svg class="lio-wordmark-svg" viewBox="0 0 102 64" height="16" aria-label="liO" role="img" focusable="false"><rect x="4" y="4" width="10.5" height="56" rx="5.25" fill="#ffffff"/><circle cx="27.5" cy="9.5" r="5.5" fill="#d43822"/><rect x="22.25" y="19.5" width="10.5" height="40.5" rx="5.25" fill="#ffffff"/><circle cx="70" cy="32" r="22.75" fill="none" stroke="#ffffff" stroke-width="10.5"/></svg>`;
 
-const _TER_PASTEL_WORDMARK_SVG = `<svg class="ter-pastel-svg" viewBox="0 0 112 30" height="12" aria-hidden="true" focusable="false">
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path stroke="#f8fafc" stroke-width="3.05" d="M7.5 24.2 C7.8 18.2 8.1 11.4 8.3 5.8 C13.8 5.2 18.6 6.8 18.4 11.2 C18.2 15.5 13.4 16.9 8.2 16.4"/>
-    <path stroke="#f8fafc" stroke-width="2.85" d="M32.4 15.4 C30.5 12.6 24.2 13.0 23.6 18.2 C23.1 22.7 28.4 24.2 32.1 20.4 M32.6 13.8 C32.3 17.5 32.2 21.1 33.1 23.6"/>
-    <path stroke="#f8fafc" stroke-width="2.85" d="M46.6 14.3 C44.2 12.7 39.2 13.3 39.3 16.2 C39.4 19.1 46.8 18.7 46.7 21.9 C46.6 24.6 41.2 24.7 38.4 23.1"/>
-    <path stroke="#f8fafc" stroke-width="2.85" d="M55.4 7.6 C55.0 12.8 54.5 18.6 55.0 21.9 C55.4 24.0 57.6 24.2 59.8 23.2 M51.3 13.9 C54.1 13.7 57.4 13.5 60.1 13.3"/>
-    <path stroke="#f8fafc" stroke-width="2.85" d="M64.8 18.5 C68.8 18.6 74.2 17.7 74.0 14.9 C73.8 12.5 67.2 12.5 65.2 16.8 C63.5 20.5 66.4 24.2 73.2 23.2"/>
-    <path stroke="#f8fafc" stroke-width="2.95" d="M80.4 23.6 C81.6 18.2 83.6 11.4 85.4 5.6"/>
-    <path stroke="#fbbf24" stroke-width="3.25" d="M99.5 10.2 L99.5 20.6 M94.3 15.4 L104.7 15.4"/>
-  </g>
-</svg>`;
+const _TER_PASTEL_WORDMARK_SVG = `<svg class="ter-pastel-svg" viewBox="0 0 148 54" height="17" aria-hidden="true" focusable="false"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="#f8fafc" stroke-width="4.4" d="M8 18 L12.5 49 M8.5 18.5 C16.5 16 23.5 18.5 23 25 C22.5 31.5 16 35.5 11 36.5"/><path stroke="#f8fafc" stroke-width="4.2" d="M29 28.5 C34.5 25.5 40.5 27.5 39.8 34.5 C39.3 39.5 36.5 44.5 34.5 48.5 M38.2 38 C32.5 35.5 25.5 37.5 25 42.5 C24.6 46.5 30 48 35.5 44.5"/><path stroke="#f8fafc" stroke-width="4.2" d="M55 22.5 C50 25 46.5 28.5 47 32 C47.5 35.5 52.5 37 51.5 41.5 C50.5 45 47 47 43.5 48"/><path stroke="#f8fafc" stroke-width="4.3" d="M66 19.5 C64.5 29 63 39 62 48.5 M57 29.5 L72.5 28.8"/><path stroke="#f8fafc" stroke-width="4.2" d="M76.5 39.5 C83 37.5 90.5 35 90.5 31 C90.5 27.5 84.5 27 79.5 31 C74.5 35.5 73.5 44 78.5 47.5 C82.5 50 87.5 48.5 90 46"/><path stroke="#f8fafc" stroke-width="4.3" d="M105.5 16.5 C103 24 98 37.5 98 44 C98 48.5 101 50.5 104.5 50"/><path stroke="#f8fafc" stroke-width="3.6" d="M97.5 16.5 C98.5 19.5 99.5 22 100 24.5"/><path stroke="#f8fafc" stroke-width="3.6" d="M114.5 19.5 C112 21.5 110 23 108 25"/><circle cx="93.5" cy="9" r="3.4" stroke="#f39c12" stroke-width="2.7"/><circle cx="108.5" cy="9" r="3.4" stroke="#f39c12" stroke-width="2.7"/><circle cx="121" cy="16" r="3.4" stroke="#f39c12" stroke-width="2.7"/><path stroke="#fbbf24" stroke-width="4.2" d="M137 22 L137 38 M129 30 L145 30"/></g></svg>`;
 
 (function injectTerPastelPillStyles() {
     if (typeof document === "undefined" || document.getElementById("ter-pastel-pill-style")) return;
@@ -7538,3 +7339,174 @@ function renderTerPastelBadge(source) {
 document.addEventListener("DOMContentLoaded", () => {
     loadTerPastelStations();
 });
+
+
+/* --- Toustéo: stacking badges sous le nom si troncature réelle (sans observer) --- */
+
+/* --- Toustéo: DOM dedup for #stop-results duplicates --- */
+function dedupStopResultsDom() {
+  const list = document.getElementById("stop-results");
+  if (!list) return;
+  const norm = (v) => String(v || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const seen = new Set();
+  Array.from(list.querySelectorAll(":scope > li.stop-result-item")).forEach((li) => {
+    const name = norm(li.querySelector(".stop-result-name")?.textContent || "");
+    const comm = norm(li.querySelector(".stop-result-commune")?.textContent || "");
+    const badges = Array.from(li.querySelectorAll(".stop-badges .badge"))
+      .map((b) => norm(b.dataset.route || b.textContent || ""))
+      .filter(Boolean)
+      .sort()
+      .join(",");
+    const kind = li.classList.contains("is-lio-stop-result") ? "lio" : (li.classList.contains("is-street-result") ? "street" : "stop");
+    if (!name) return;
+    const key = `${kind}|${name}|${comm}|${badges}`;
+    if (seen.has(key)) {
+      li.remove();
+    } else {
+      seen.add(key);
+    }
+  });
+}
+
+function _applyStopBadgeStackingIfTruncated(li) {
+  if (!li || !li.classList.contains("stop-result-item")) return;
+  const badgeCount = li.querySelectorAll(".stop-badges .badge").length;
+  if (!badgeCount) {
+    li.classList.remove("is-badges-below");
+    return;
+  }
+  requestAnimationFrame(() => {
+    if (!li.isConnected) return;
+    const nameEl = li.querySelector(".stop-result-name");
+    const isLio = li.classList.contains("is-lio-stop-result");
+    const truncated = nameEl ? (nameEl.scrollWidth - nameEl.clientWidth > 3) : false;
+    const isStation = li.classList.contains("is-station-result");
+    const shouldStack = (isLio && badgeCount >= 3) || (truncated && (badgeCount >= 2 || isStation));
+    li.classList.toggle("is-badges-below", shouldStack);
+  });
+}
+
+
+const _STOP_COORDS_MEM = new Map();
+
+function getMapUrl(lat, lng, label = '') {
+    const encodedLabel = encodeURIComponent(label);
+    const ua = navigator.userAgent || '';
+
+    // Android : utilise le standard geo: (ouvre l'app par défaut)
+    if (/android/i.test(ua)) {
+        return `geo:${lat},${lng}?q=${lat},${lng}(${encodedLabel})`;
+    }
+
+    // iOS / iPadOS / macOS : utilise Apple Maps
+    if (/iPad|iPhone|iPod|Macintosh/.test(ua)) {
+        return `https://maps.apple.com/?ll=${lat},${lng}&q=${encodedLabel}`;
+    }
+
+    // Fallback universel (Desktop Windows/Linux)
+    return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+}
+
+window.openCurrentStopInMaps = async function() {
+    const sid = (typeof currentFilteredStopId !== 'undefined' && currentFilteredStopId) || '';
+    if (!sid) return;
+    const fallbackLabel = (typeof currentFilteredStopName !== 'undefined' && currentFilteredStopName) || sid;
+
+    let coords = _STOP_COORDS_MEM.get(sid);
+    if (!coords) {
+        try {
+            const res = await fetch(`/api/stop_coords/${encodeURIComponent(sid)}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data || !data.ok || data.lat == null || data.lon == null) return;
+            coords = { lat: data.lat, lon: data.lon, label: data.stop_name || fallbackLabel };
+            _STOP_COORDS_MEM.set(sid, coords);
+        } catch (e) {
+            console.error('Erreur chargement coordonnées arrêt:', e);
+            return;
+        }
+    }
+
+    const url = getMapUrl(coords.lat, coords.lon, coords.label || fallbackLabel);
+    if (url.startsWith('geo:')) {
+        window.location.href = url;
+    } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+    }
+};
+
+/* tousteo-crowd-alert-dot */
+(function initCrowdAlertDot() {
+  const findBtn = () => document.getElementById('btn-home-crowd-alert');
+  const ensureDot = (btn) => {
+    if (!btn) return null;
+    let dot = btn.querySelector('.crowd-alert-dot');
+    if (!dot) {
+      dot = document.createElement('span');
+      dot.className = 'crowd-alert-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      btn.appendChild(dot);
+    }
+    return dot;
+  };
+  const extractItems = (payload) => {
+    if (Array.isArray(payload)) return payload;
+    if (!payload || typeof payload !== 'object') return [];
+    for (const k of ['alerts', 'items', 'crowd_alerts', 'data', 'results']) {
+      if (Array.isArray(payload[k])) return payload[k];
+    }
+    return [];
+  };
+  const isActiveAlert = (a) => {
+    if (!a || typeof a !== 'object') return false;
+    if (a.resolved === true || a.is_resolved === true) return false;
+    const st = String(a.status || a.state || '').toLowerCase();
+    return !['resolved', 'closed', 'archived', 'expired'].includes(st);
+  };
+  const refreshDot = async () => {
+    const btn = findBtn();
+    const dot = ensureDot(btn);
+    if (!dot) return;
+    try {
+      const sep = '/api/crowd_alerts'.includes('?') ? '&' : '?';
+      const url = `/api/crowd_alerts${sep}_=${Date.now()}`;
+      const r = await fetch(url, {
+        cache: 'no-store',
+        headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' },
+      });
+      if (!r.ok) return;
+      const payload = await r.json();
+      const active = extractItems(payload).filter(isActiveAlert);
+      dot.classList.toggle('is-active', active.length > 0);
+      btn.setAttribute(
+        'title',
+        active.length > 0 ? `Signaler ou voir une panne (${active.length} active)` : 'Signaler ou voir une panne'
+      );
+    } catch (_) {}
+  };
+
+  window.refreshCrowdAlertDot = refreshDot;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', refreshDot, { once: true });
+  } else {
+    refreshDot();
+  }
+  window.addEventListener('focus', refreshDot);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshDot();
+  });
+  document.addEventListener('click', (ev) => {
+    if (ev.target && ev.target.closest('#crowd-alert-modal, .crowd-alert-card, #btn-home-crowd-alert')) {
+      setTimeout(refreshDot, 400);
+    }
+  });
+  setInterval(() => {
+    if (!document.hidden) refreshDot();
+  }, 30000);
+})();

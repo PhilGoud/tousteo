@@ -16,3 +16,8 @@ tisseo.db
 *.sqlite*
 *.db
 .ban_state
+data/*.clean
+data/*.bak*
+.security
+.security/
+*.heal.*

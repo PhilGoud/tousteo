@@ -19,7 +19,7 @@ Application web et PWA légère permettant de consulter en temps réel les proch
 - **Calcul d'itinéraire multimodal** : recherche de trajets entre deux arrêts (Tisséo, TER Pastel+, gares régionales liO et cars liO) avec sélection rapide de l'arrêt de départ via la géolocalisation / modale des arrêts à proximité, horaires de départ/arrivée et détail des correspondances.
 - **Filtrage strict TER** : exclusion des trains grandes lignes non-TER (TGV INOUI, OUIGO, Intercités) afin de ne conserver que les dessertes régionales TER et le périmètre Pastel+ / liO.
 - **Suivi des véhicules en direct** : timeline dynamique de la course pour les bus, trams (Citadis), métros (via `metro_schedule`), trains TER et cars liO, avec position estimée, tolérance adaptée par mode et recentrage automatique.
-- **Info-Trafic & Alertes communautaires** : filtrage par badges de lignes (automatique selon l'arrêt sélectionné), bandeau défilant en mode panneau et signalements/confirmations communautaires (`crowd_alerts`).
+- **Info-Trafic & Alertes communautaires** : filtrage par badges de lignes (automatique selon l'arrêt sélectionné), bandeau défilant en mode panneau, signalements/confirmations communautaires (`crowd_alerts`) et **indicateur point rouge quasi temps réel** (sondage 30 s, anti-cache, `focus`/`visibilitychange` et hooks modale) sur le bouton `#btn-home-crowd-alert`.
 - **Mode Panneau (`/display/<stop_id>`)** : affichage plein écran pensé pour les écrans dédiés, avec indication du quai et conservation des lignes filtrées dans l'URL.
 - **Partage & Retours (Gotify)** : partage rapide d'un arrêt ou d'une vue et envoi de retours/suggestions vers un serveur **Gotify** lorsqu'il est configuré.
 - **PWA** : installable sur mobile et desktop avec mise en cache des ressources statiques (Gzip + ETag/304), gestion de version (`?v=...`) et rechargement propre lors des mises à jour du Service Worker.
@@ -35,6 +35,16 @@ Application web et PWA légère permettant de consulter en temps réel les proch
 - `data/alerts.py` : alertes Tisséo GTFS-RT et alertes communautaires.
 - `data/debug.py` : diagnostic `/debug` et rapports Gotify anti-spam.
 - `data/tisseo.py`, `data/lio_ter.py`, `data/lio_cars.py` : connecteurs et traitements dédiés par source.
+
+### Résilience, sauvegardes & non-régression
+
+- `scripts/lib_gotify.sh` : helper d'alerte Gotify non bloquant partagé (sans fuite de secret).
+- `scripts/integrity_guard.sh` : validation AST, contrats de symboles et SHA-256 des 11 modules Python (`--seal`, `--check`, `--verify-or-heal` avec snapshots dans `.security/clean_snapshots/`).
+- `scripts/container_entrypoint.sh` : garde-fou de pré-boot avant `gunicorn --preload`.
+- `scripts/db_backup.sh` : dumps compressés vérifiés (`pg_dump -Fc`, rétention 7 jours dans `/DATA/backups/tousteo`, `--restore`).
+- `deploy.sh` : déploiement verrouillé (`flock`), bump `?v=...`, rebuild et attente active du préchauffage HTTP.
+- `crash-test.sh` : batterie de non-régression (syntaxe, AST/SHA-256, auto-guérison en sandbox, état conteneurs/PostgreSQL, smoke-tests HTTP, et `--full` avec `benchmark.sh --no-debug`).
+- `/usr/local/bin/tousteo-watchdog.sh` : watchdog hôte (sans montage `docker.sock` dans Compose) avec sonde HTTP + seuil d'échecs, anti-spam Gotify et contrôle disque.
 
 ## Démarrage rapide
 
@@ -73,6 +83,7 @@ services:
     environment:
       - TZ=Europe/Paris
       - LOG_LEVEL=INFO
+      - PG_POOL_MAX=16
       - DATA_DIR=/app/data
       - TMP_DIR=/app/tmp
       - DATABASE_URL=postgresql://tousteo:change_me_db_password@tousteo-db:5432/tousteo
@@ -149,14 +160,29 @@ Le script unique `sync_all.sh` remplace les anciens scripts `sync_gtfs.sh`, `syn
 
 ### Automatisation avec `cron`
 
-Configuration centralisée dans `/etc/cron.d/tousteo` (journalisation dans `sync_all.log`, état dans `.sync_state/`) :
+Configuration centralisée dans `/etc/cron.d/tousteo` (journalisation dans `sync_all.log`, état dans `.sync_state/`), complétée par `/etc/cron.d/tousteo-watchdog` et `/etc/logrotate.d/tousteo` :
 
 ```cron
+40 3 * * * root /DATA/stacks/tousteo/scripts/db_backup.sh --backup >> /var/log/tousteo-backup.log 2>&1
 */5 * * * * root /DATA/stacks/tousteo/sync_all.sh --rt-only --bg
 15 4 * * * root /DATA/stacks/tousteo/sync_all.sh --all --bg
 ```
 
+```cron
+*/2 * * * * root /usr/local/bin/tousteo-watchdog.sh
+```
+
 Assure-toi que le script est exécutable (`chmod +x sync_all.sh`).
+
+### Workflow de maintenance & reprise
+
+```bash
+./scripts/integrity_guard.sh --seal
+./deploy.sh
+./crash-test.sh --full
+```
+
+En cas d'incident base : `./scripts/db_backup.sh --list` puis `./scripts/db_backup.sh --restore /DATA/backups/tousteo/latest.dump`.
 
 ## Mentions & Confidentialité
 

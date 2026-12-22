@@ -1076,6 +1076,10 @@ def api_stop_schedules(stop_id):
 def api_stop_board(stop_id):
     return _STOP_RENDERER.render_board_response(stop_id, ter_mtime=_get_ter_db_updated_at())
 
+@app.route("/api/home_previews", methods=["POST"])
+def api_home_previews():
+    return _STOP_RENDERER.render_home_previews_response(ter_mtime=_get_ter_db_updated_at())
+
 @app.route("/display")
 @app.route("/display/<path:stop_id>")
 def display_page(stop_id=None):
@@ -1101,6 +1105,278 @@ _SYNC_SVC.attach_services(
     asset_tag_getter=_WEB_SVC.current_asset_tag,
 )
 _SYNC_SVC.start_background_boot()
+
+
+@app.route("/api/nearby_stations_coaches")
+def api_nearby_stations_coaches():
+    try:
+        lat = float(request.args.get("lat", ""))
+        lon = float(request.args.get("lon", ""))
+    except ValueError:
+        return jsonify({"error": "lat/lon invalides"}), 400
+
+    raw_mode = (request.args.get("mode") or "lio").strip().lower()
+    mode = "pastel" if raw_mode == "pastel" else ("pastel_plus" if raw_mode in ("pastel_plus", "pastel+") else "lio")
+    if mode == "pastel":
+        return jsonify({"results": []})
+
+    radius_km = min(max(float(request.args.get("radius_km", "15")), 0.5), 80.0)
+    limit = min(max(int(request.args.get("limit", "25")), 1), 60)
+
+    dlat = radius_km / 111.0
+    dlon = radius_km / max(111.0 * math.cos(math.radians(lat)), 10.0)
+    ter_badge = {"route_short_name": "TER", "route_color": "ffffff", "route_text_color": "034ea2"}
+
+    def lio_badge(code):
+        c = str(code or "").strip()
+        lbl = c if c.lower().startswith("lio") else f"liO {c}"
+        return {"route_short_name": lbl, "route_color": "0b4fa8", "route_text_color": "ffffff"}
+
+    results = []
+    seen_uics = set()
+    pastel_uic_list = sorted(_TER_PASTEL_UICS.keys())
+
+    with _open_lio_db_conn() as conn:
+        cur = conn.cursor()
+
+        if mode == "pastel_plus":
+            if pastel_uic_list:
+                cur.execute("""
+                    SELECT DISTINCT ON (regexp_replace(lower(trim(name)), '[^a-z0-9]+', ' ', 'g'))
+                        uic, name, stop_lat, stop_lon
+                    FROM ter_station_names
+                    WHERE stop_lat IS NOT NULL AND stop_lon IS NOT NULL
+                      AND stop_lat BETWEEN %s AND %s
+                      AND stop_lon BETWEEN %s AND %s
+                      AND regexp_replace(uic, '[^0-9]', '', 'g') = ANY(%s)
+                    ORDER BY regexp_replace(lower(trim(name)), '[^a-z0-9]+', ' ', 'g'), uic
+                """, (lat - dlat, lat + dlat, lon - dlon, lon + dlon, pastel_uic_list))
+                station_rows = cur.fetchall()
+            else:
+                station_rows = []
+        else:
+            cur.execute("""
+                SELECT DISTINCT ON (regexp_replace(lower(trim(name)), '[^a-z0-9]+', ' ', 'g'))
+                    uic, name, stop_lat, stop_lon
+                FROM ter_station_names
+                WHERE stop_lat IS NOT NULL AND stop_lon IS NOT NULL
+                  AND stop_lat BETWEEN %s AND %s
+                  AND stop_lon BETWEEN %s AND %s
+                ORDER BY regexp_replace(lower(trim(name)), '[^a-z0-9]+', ' ', 'g'), uic
+            """, (lat - dlat, lat + dlat, lon - dlon, lon + dlon))
+            station_rows = cur.fetchall()
+
+        for uic, name, slat, slon in station_rows:
+            clean_uic = re.sub(r"\D", "", str(uic or ""))
+            if not clean_uic or (mode == "pastel_plus" and clean_uic not in _TER_PASTEL_UICS):
+                continue
+            dist = _haversine_km(lat, lon, float(slat), float(slon))
+            if dist <= radius_km:
+                seen_uics.add(clean_uic)
+                is_pp = clean_uic in _TER_PASTEL_UICS
+                results.append({
+                    "stop_id": f"StopArea:OCE{clean_uic}",
+                    "uic": clean_uic,
+                    "stop_name": name,
+                    "kind": "station",
+                    "is_pastel_plus": is_pp,
+                    "fare_zone": "pastel_plus" if is_pp else "ter_ext",
+                    "source_label": "Gare TER",
+                    "routes": [dict(ter_badge)],
+                    "distance": dist,
+                })
+
+        if mode == "lio":
+            cur.execute("""
+                SELECT
+                    COALESCE(NULLIF(TRIM(b.lio_stop_name), ''), NULLIF(TRIM(n.stop_name), ''), b.lio_stop_ref) AS stop_name,
+                    COALESCE(b.stop_lat, n.stop_lat) AS slat,
+                    COALESCE(b.stop_lon, n.stop_lon) AS slon,
+                    COALESCE(b.tisseo_stop_id, 'lio_stop:' || b.lio_stop_ref) AS stop_id,
+                    ARRAY_REMOVE(ARRAY_AGG(DISTINCT b.line_code), NULL) AS lines
+                FROM lio_stops_bridge b
+                LEFT JOIN lio_stop_names n ON n.lio_stop_ref = b.lio_stop_ref
+                WHERE COALESCE(b.stop_lat, n.stop_lat) IS NOT NULL
+                  AND COALESCE(b.stop_lon, n.stop_lon) IS NOT NULL
+                  AND COALESCE(b.stop_lat, n.stop_lat) BETWEEN %s AND %s
+                  AND COALESCE(b.stop_lon, n.stop_lon) BETWEEN %s AND %s
+                GROUP BY 1, 2, 3, 4
+            """, (lat - dlat, lat + dlat, lon - dlon, lon + dlon))
+            for name, slat, slon, sid, lines in cur.fetchall():
+                dist = _haversine_km(lat, lon, float(slat), float(slon))
+                if dist <= radius_km:
+                    routes = [lio_badge(c) for c in sorted(set(lines or [])) if c][:6]
+                    results.append({
+                        "stop_id": sid,
+                        "stop_name": name,
+                        "kind": "lio_stop",
+                        "source_label": "Car liO",
+                        "routes": routes,
+                        "distance": dist,
+                    })
+
+            cur.execute("""
+                SELECT DISTINCT ON (regexp_replace(lower(trim(stop_name)), '[^a-z0-9]+', ' ', 'g'))
+                    lio_stop_ref, stop_name, stop_lat, stop_lon, line_code
+                FROM lio_stop_names
+                WHERE stop_lat IS NOT NULL AND stop_lon IS NOT NULL
+                  AND stop_lat BETWEEN %s AND %s
+                  AND stop_lon BETWEEN %s AND %s
+                ORDER BY regexp_replace(lower(trim(stop_name)), '[^a-z0-9]+', ' ', 'g'), lio_stop_ref
+            """, (lat - dlat, lat + dlat, lon - dlon, lon + dlon))
+            for ref, name, slat, slon, line_code in cur.fetchall():
+                dist = _haversine_km(lat, lon, float(slat), float(slon))
+                if dist <= radius_km:
+                    results.append({
+                        "stop_id": f"lio_stop:{ref}",
+                        "stop_name": name,
+                        "kind": "lio_stop",
+                        "source_label": "Car liO",
+                        "routes": [lio_badge(line_code)] if line_code else [],
+                        "distance": dist,
+                    })
+
+    try:
+        _, _, uic_coords = _get_ter_pastel_station_bridges()
+        for uic, default_name in _TER_PASTEL_UICS.items():
+            if uic in seen_uics or uic not in (uic_coords or {}):
+                continue
+            slat, slon = uic_coords[uic]
+            dist = _haversine_km(lat, lon, float(slat), float(slon))
+            if dist <= radius_km:
+                seen_uics.add(uic)
+                results.append({
+                    "stop_id": f"StopArea:OCE{uic}",
+                    "uic": uic,
+                    "stop_name": default_name,
+                    "kind": "station",
+                    "is_pastel_plus": True,
+                    "fare_zone": "pastel_plus",
+                    "source_label": "Gare TER",
+                    "routes": [dict(ter_badge)],
+                    "distance": dist,
+                })
+    except Exception:
+        pass
+    dedup = {}
+    for item in sorted(results, key=lambda x: (x["distance"], 1 if str(x.get("stop_id") or "").startswith("lio_stop:") else 0)):
+        key = " ".join("".join(ch if ch.isalnum() else " " for ch in (item["stop_name"] or "").lower()).split())
+        if not key:
+            continue
+        prev = dedup.get(key)
+        if not prev:
+            dedup[key] = item
+        elif str(prev.get("stop_id") or "").startswith("lio_stop:") and not str(item.get("stop_id") or "").startswith("lio_stop:"):
+            prev["stop_id"] = item["stop_id"]
+        else:
+            seen_r = {r["route_short_name"] for r in prev.get("routes") or []}
+            for r in item.get("routes") or []:
+                if r["route_short_name"] not in seen_r and len(prev["routes"]) < 6:
+                    prev["routes"].append(r)
+                    seen_r.add(r["route_short_name"])
+
+    out = sorted(dedup.values(), key=lambda x: x["distance"])[:limit]
+    return jsonify({"results": out})
+
+
+
+@app.route("/api/stop_coords/<path:stop_id>")
+def api_stop_coords(stop_id):
+    sid = str(stop_id or "").strip()
+    if not sid:
+        return jsonify({"ok": False, "error": "stop_id manquant"}), 400
+
+    # 1) Gare TER / SNCF (StopArea:OCE..., SNCF:..., uic:..., ou 8 chiffres)
+    m_uic = re.search(r"(\d{8})", sid) if (
+        sid.startswith(("StopArea:OCE", "SNCF:", "uic:", "UIC:")) or (sid.isdigit() and len(sid) == 8)
+    ) else None
+    if m_uic:
+        uic = m_uic.group(1)
+        with _open_lio_db_conn() as conn:
+            cur = conn.cursor()
+            cur.execute("""
+                SELECT name, stop_lat, stop_lon
+                FROM ter_station_names
+                WHERE regexp_replace(uic, '[^0-9]', '', 'g') = %s
+                  AND stop_lat IS NOT NULL AND stop_lon IS NOT NULL
+                LIMIT 1
+            """, (uic,))
+            row = cur.fetchone()
+            if not row:
+                cur.execute("""
+                    SELECT name, stop_lat, stop_lon
+                    FROM sncf_gares_ref
+                    WHERE uic = %s
+                      AND stop_lat IS NOT NULL AND stop_lon IS NOT NULL
+                    LIMIT 1
+                """, (uic,))
+                row = cur.fetchone()
+            if row:
+                return jsonify({
+                    "ok": True,
+                    "stop_id": sid,
+                    "stop_name": row[0] or sid,
+                    "lat": float(row[1]),
+                    "lon": float(row[2]),
+                    "source": "sncf_ter",
+                })
+
+    # 2) Arrêt de car liO (lio_stop:<ref>)
+    if sid.startswith("lio_stop:"):
+        ref = sid.split("lio_stop:", 1)[1].strip()
+        with _open_lio_db_conn() as conn:
+            cur = conn.cursor()
+            cur.execute("""
+                SELECT
+                    COALESCE(NULLIF(TRIM(b.lio_stop_name), ''), NULLIF(TRIM(n.stop_name), ''), b.lio_stop_ref) AS sname,
+                    COALESCE(b.stop_lat, n.stop_lat) AS slat,
+                    COALESCE(b.stop_lon, n.stop_lon) AS slon
+                FROM lio_stops_bridge b
+                LEFT JOIN lio_stop_names n ON n.lio_stop_ref = b.lio_stop_ref
+                WHERE b.lio_stop_ref = %s
+                  AND COALESCE(b.stop_lat, n.stop_lat) IS NOT NULL
+                  AND COALESCE(b.stop_lon, n.stop_lon) IS NOT NULL
+                LIMIT 1
+            """, (ref,))
+            row = cur.fetchone()
+            if not row:
+                cur.execute("""
+                    SELECT stop_name, stop_lat, stop_lon
+                    FROM lio_stop_names
+                    WHERE lio_stop_ref = %s
+                      AND stop_lat IS NOT NULL AND stop_lon IS NOT NULL
+                    LIMIT 1
+                """, (ref,))
+                row = cur.fetchone()
+            if row:
+                return jsonify({
+                    "ok": True,
+                    "stop_id": sid,
+                    "stop_name": row[0] or sid,
+                    "lat": float(row[1]),
+                    "lon": float(row[2]),
+                    "source": "lio_car",
+                })
+
+    # 3) Arrêt Tisséo (index mémoire + groupe d'arrêts)
+    _ensure_stop_group_index()
+    by_id = _STOP_GROUP_INDEX.get("by_id") or {}
+    cand_ids = [sid] + [c for c in (_resolve_stop_group_ids(sid) or []) if c != sid]
+    for cid in cand_ids:
+        info = by_id.get(cid)
+        if info and info.get("coords"):
+            lat, lon = info["coords"]
+            return jsonify({
+                "ok": True,
+                "stop_id": sid,
+                "stop_name": info.get("stop_name") or sid,
+                "lat": float(lat),
+                "lon": float(lon),
+                "source": "tisseo",
+            })
+
+    return jsonify({"ok": False, "error": "Coordonnées introuvables"}), 404
+
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=8000, debug=FLASK_DEBUG)
