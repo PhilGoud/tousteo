@@ -24,7 +24,7 @@ Application web et PWA légère permettant de consulter en temps réel les proch
 - **Partage & Retours (Gotify)** : partage rapide d'un arrêt ou d'une vue et envoi de retours/suggestions vers un serveur **Gotify** lorsqu'il est configuré.
 - **PWA** : installable sur mobile et desktop avec mise en cache des ressources statiques (Gzip + ETag/304), gestion de version (`?v=...`) et rechargement propre lors des mises à jour du Service Worker.
 
-## Architecture (v40)
+## Architecture (v41)
 
 - `app.py` : point d'entrée Flask et orchestration des services.
 - `webserver.py` : couche HTTP, cache mémoire des assets, minification, ETag/304, Gzip, tag de version et intégration Gotify.
@@ -45,6 +45,37 @@ Application web et PWA légère permettant de consulter en temps réel les proch
 - `deploy.sh` : déploiement verrouillé (`flock`), bump `?v=...`, rebuild et attente active du préchauffage HTTP.
 - `crash-test.sh` : batterie de non-régression (syntaxe, AST/SHA-256, auto-guérison en sandbox, état conteneurs/PostgreSQL, smoke-tests HTTP, et `--full` avec `benchmark.sh --no-debug`).
 - `/usr/local/bin/tousteo-watchdog.sh` : watchdog hôte (sans montage `docker.sock` dans Compose) avec sonde HTTP + seuil d'échecs, anti-spam Gotify et contrôle disque.
+
+## API, sources de données & exploitation
+
+Toustéo repose sur des flux open data publics (synchronisés en arrière-plan vers PostgreSQL + index RAM) et expose une API HTTP interne consommée par la PWA et les écrans `/display`.
+
+### Sources externes & adresses
+
+| Source / Domaine | Adresse / Flux type | Mode d'ingestion | Exploitation dans Toustéo |
+| :--- | :--- | :--- | :--- |
+| **Tisséo GTFS-RT** | `https://api.tisseo.fr/opendata/gtfsrt/GtfsRt.json` (`GTFS_RT_URL`) | Polling périodique (`sync_all.sh --rt-only`) | Retards, suppressions, positions/alertes temps réel fusionnées avec les horaires théoriques. |
+| **Tisséo GTFS statique** | Jeux GTFS open data Tisséo (arrêts, lignes, `calendar.txt`, `calendar_dates.txt`) | Batch quotidien (`sync_all.sh --all`) | Référentiel métro, tram, bus, correspondances et calcul d'itinéraire. |
+| **SNCF TER / liO Rail** | Flux GTFS / GTFS-RT régionaux TER Occitanie (`data/lio_ter.py`) | Batch + RT (`--ter` / `--rt-only`) | Dessertes régionales avec filtrage strict (exclusion TGV INOUI, OUIGO, Intercités) et pontage UIC. |
+| **liO Cars régionaux** | Jeux open data cars interurbains Occitanie (`data/lio_cars.py`) | Batch (`--lio-cars` / `--all`) | Recherche d'arrêts, horaires et suivi multimodal hors périmètre urbain. |
+| **BAN 31 (Adresses)** | Base Adresse Nationale — Haute-Garonne (`data/search.py`) | Batch (`--ban` / `--all`) | Recherche unifiée (arrêts, pôles, rues/adresses) et aide à la géolocalisation. |
+| **Contours communes 31** | `https://geo.api.gouv.fr/departements/31/communes?format=geojson&geometry=contour` | Build Docker (`Dockerfile`) | Filtrage géographique et repères territoriaux côté serveur/carte. |
+| **Gotify (optionnel)** | `${GOTIFY_URL}` + `GOTIFY_TOKEN` (`scripts/lib_gotify.sh`) | Sortie asynchrone non bloquante | Retours utilisateurs depuis l'UI, rapports `/debug` et alertes watchdog anti-spam. |
+
+### Endpoints API internes (application)
+
+- `GET /api/alerts` : alertes réseau (Tisséo GTFS-RT / info-trafic) ; utilisé par la sonde HTTP du watchdog et les vues info-trafic.
+- `GET /api/crowd_alerts` : signalements et confirmations communautaires ; interrogé en anti-cache toutes les 30 s (et sur `focus`/`visibilitychange`/hooks modale) pour piloter le point rouge de `#btn-home-crowd-alert`.
+- `GET /api/stop_board` : tableau de bord d'un arrêt (prochains passages, retards, filtres lignes) avec agrégation SQL, single-flight et SWR.
+- `GET /api/stops_geo` : cache géographique des arrêts pour la proximité et l'insertion rapide dans l'itinéraire.
+- `GET /api/tisseo/status`, `GET /api/lio/status` : états de fraîcheur et de synchronisation des connecteurs.
+- `POST /api/ter/sync`, `POST /api/tisseo/sync_rt`, `POST /api/lio/sync`, `POST /api/admin/refresh_static` : déclencheurs asynchrones (`?async=1`) protégés par verrous pour éviter les chevauchements.
+
+### Exploitation, verrous & garde-fous
+
+- **Anti-purge** : les synchronisations rejettent ou isolent les extractions vides afin de ne pas vider les tables PostgreSQL en cas d'indisponibilité amont.
+- **Concurrence** : verrous consultatifs PostgreSQL (`pg_advisory_lock`) par domaine + `flock` non empilables sur les jobs.
+- **Performance** : SWR / single-flight côté rendu, cache mémoire + Gzip/ETag côté `webserver.py`, et recyclage doux des workers Gunicorn (`--max-requests 4000 --max-requests-jitter 400`).
 
 ## Démarrage rapide
 
@@ -72,7 +103,7 @@ services:
       retries: 5
 
   tousteo:
-    image: philgoud/tousteo:v40
+    image: philgoud/tousteo:v41
     container_name: tousteo
     restart: unless-stopped
     depends_on:
@@ -135,7 +166,7 @@ docker run -d \
   -e GOTIFY_URL=https://gotify.exemple.fr \
   -e GOTIFY_TOKEN=votre_token_application_gotify \
   -v ./data:/app/data \
-  philgoud/tousteo:v40
+  philgoud/tousteo:v41
 ```
 
 ### Depuis les sources (build local)
