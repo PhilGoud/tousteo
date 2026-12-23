@@ -15,3 +15,4 @@ sync_all.log
 *.log
 .sync_state/*.lock
 /tmp/release_v41_notes.md
+publish.sh
