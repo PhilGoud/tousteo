@@ -373,6 +373,9 @@ window.toggleFavoritePreset = function(stopId, stopName, linesParam, event, quai
         if (favs.length > MAX_FAVORITES) {
             favs = favs.slice(0, MAX_FAVORITES);
         }
+        if (typeof window._tousteoTrackEvent === 'function') {
+            window._tousteoTrackEvent('favorite_add', window._tousteoInferFavType(stopId));
+        }
     }
 
     updateSavedState({ favorites: favs });
@@ -954,14 +957,15 @@ function _buildStopBoardUrl(stopId, limit = 120) {
 let _STOP_BOARD_ABORT = null;
 let _STOP_BOARD_SEQ = 0;
 
-async function fetchStopBoardData(stopId, limit = 120) {
+async function fetchStopBoardData(stopId, limit = 120, opts = {}) {
     const seq = ++_STOP_BOARD_SEQ;
     if (_STOP_BOARD_ABORT) {
         try { _STOP_BOARD_ABORT.abort(); } catch (_) {}
     }
     const ctrl = new AbortController();
     _STOP_BOARD_ABORT = ctrl;
-    const res = await fetch(_buildStopBoardUrl(stopId, limit), { signal: ctrl.signal });
+    const _sbUrl = _buildStopBoardUrl(stopId, limit) + (opts && opts.trackView ? '&track=1' : '');
+    const res = await fetch(_sbUrl, { signal: ctrl.signal });
     if (seq !== _STOP_BOARD_SEQ) return null;
     if (typeof syncServerUpdatedAt === 'function') syncServerUpdatedAt(res);
     if (typeof syncStopQuaisFromHeader === 'function') syncStopQuaisFromHeader(res);
@@ -2739,6 +2743,7 @@ window.openNearbyModal = function(target = null) {
     if (!navigator.geolocation) { resultsDiv.innerHTML = '<div class="nearby-status is-error">La géolocalisation n\'est pas supportée par votre navigateur.</div>'; return; }
     const catalogPromise = getStopsGeoCatalog();
     navigator.geolocation.getCurrentPosition(async (position) => {
+        if (typeof window._tousteoTrackEvent === 'function') window._tousteoTrackEvent('location_search');
         const lat = position.coords.latitude, lon = position.coords.longitude;
         if (typeof crowdUserCoords !== 'undefined') crowdUserCoords = { lat, lon };
         try {
@@ -3072,7 +3077,7 @@ window.selectStop = async function(stopId, stopName, preserveFilters = false, st
         let stopRoutes = [];
         const hasFilterNow = selectedRouteFilters.size > 0 || (selectedQuaiMode === 'q0' || selectedQuaiMode === 'q1');
         try {
-            const boardData = await fetchStopBoardData(stopId, 120);
+            const boardData = await fetchStopBoardData(stopId, 120, { trackView: true });
             if (seq !== _SELECT_STOP_SEQ || currentFilteredStopId !== stopId) return;
             if (!boardData) return;
             stopRoutes = Array.isArray(boardData.routes) && boardData.routes.length
@@ -4029,7 +4034,7 @@ window.openTimeline = async function(tripId, route, color, text, dest) {
     document.getElementById('timeline-bus').style.display = 'none';
     document.querySelectorAll('#timeline-road .road-chevrons').forEach(el => { el.style.display = 'none'; });
 
-    await renderTimelineData();
+    await renderTimelineData({ trackView: true });
 
     clearInterval(timelineInterval);
     clearInterval(timelineSyncInterval);
@@ -4240,7 +4245,7 @@ function _handleTimelineTripMissing(tripId) {
     }
 }
 
-async function renderTimelineData() {
+async function renderTimelineData(opts = {}) {
     const tripId = currentTripId;
     if (!tripId) return;
     const modal = document.getElementById('timeline-modal');
@@ -4250,7 +4255,8 @@ async function renderTimelineData() {
         let stops = [];
         let emptyConfirmed = false;
         try {
-            const res = await fetch(`/api/trip/${encodeURIComponent(tripId)}`);
+            const _tripUrl = `/api/trip/${encodeURIComponent(tripId)}` + (opts && opts.trackView ? '?track=1' : '');
+            const res = await fetch(_tripUrl);
             if (currentTripId !== tripId) return;
             syncServerUpdatedAt(res);
             if (res.ok) {
@@ -5885,6 +5891,7 @@ updateHomeUtilityBarVisibility = function() {
 window.openCrowdAlertModal = function(tab = 'alert') {
     const modal = document.getElementById('crowd-alert-modal');
     if (!modal) return;
+    if (typeof window._tousteoTrackEvent === 'function') window._tousteoTrackEvent('alert_view');
     modal.classList.remove('is-closing');
     delete modal.dataset.closing;
     modal.style.display = 'block';
@@ -7510,3 +7517,42 @@ window.openCurrentStopInMaps = async function() {
     if (!document.hidden) refreshDot();
   }, 30000);
 })();
+
+/* tousteo-zero-log-metrics */
+window._tousteoTrackEvent = function(eventName, dimension = '') {
+  try {
+    const payload = JSON.stringify({ event: String(eventName || ''), dimension: String(dimension || '') });
+    if (navigator.sendBeacon) {
+      const blob = new Blob([payload], { type: 'application/json' });
+      navigator.sendBeacon('/api/stats/event', blob);
+    } else {
+      fetch('/api/stats/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+        cache: 'no-store'
+      }).catch(() => {});
+    }
+  } catch (_) {}
+};
+
+window._tousteoInferFavType = function(stopId) {
+  const s = String(stopId || '').trim();
+  const low = s.toLowerCase();
+  if (low.startsWith('lio_stop:') || low.includes('lio')) return 'lio';
+  if (low.startsWith('stoparea:oce') || low.startsWith('sncf:') || low.startsWith('uic:') || /^\d{8}$/.test(s)) return 'station';
+  if (low.startsWith('street:') || low.startsWith('ban:')) return 'street';
+  return 'tisseo';
+};
+
+document.addEventListener('click', function(ev) {
+  const el = ev.target && ev.target.closest ? ev.target.closest('[data-tab], #tab-btn-alerts, #tab-btn-trafic, [onclick*="switchTab"]') : null;
+  if (!el) return;
+  const tab = (el.getAttribute('data-tab') || '').toLowerCase();
+  const oc = (el.getAttribute('onclick') || '').toLowerCase();
+  const id = (el.id || '').toLowerCase();
+  if (tab === 'alerts' || tab === 'trafic' || id.includes('alert') || id.includes('trafic') || oc.includes('alert') || oc.includes('trafic')) {
+    window._tousteoTrackEvent('alert_view');
+  }
+}, { passive: true });

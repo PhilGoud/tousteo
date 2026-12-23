@@ -10,18 +10,18 @@
     <meta property="og:site_name" content="Toustéo">
     <meta property="og:title" content="Toustéo — Horaires en Temps Réel">
     <meta property="og:description" content="L'app open-source des transports toulousains et périphériques">
-    <meta property="og:image" content="/logo.webp?v=v1797932381">
+    <meta property="og:image" content="/logo.webp?v=v1798018251">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <!-- PWA & Icônes -->
-    <link rel="icon" href="/logo.webp?v=v1797932381">
-    <link rel="manifest" href="/manifest.json?v=v1797932381">
+    <link rel="icon" href="/logo.webp?v=v1798018251">
+    <link rel="manifest" href="/manifest.json?v=v1798018251">
     <meta name="theme-color" content="#1b1642">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="/logo.webp?v=v1797932381">
-    <link rel="stylesheet" href="/style.css?v=v1797932381">
+    <link rel="apple-touch-icon" href="/logo.webp?v=v1798018251">
+    <link rel="stylesheet" href="/style.css?v=v1798018251">
 </head>
 
 <body data-page="index" data-server-updated-at="{{ server_updated_at }}" data-gotify-enabled="{{ '1' if gotify_enabled else '0' }}">
@@ -85,7 +85,7 @@
 
             <!-- Identité visuelle sur l'écran d'accueil -->
             <div id="empty-state-brand" class="empty-state-brand home-brand--banner">
-                <img src="/home-logo.webp?v=v1797932381" alt="Toustéo" class="home-logo-banner" decoding="async">
+                <img src="/home-logo.webp?v=v1798018251" alt="Toustéo" class="home-logo-banner" decoding="async">
                 <h1 class="sr-only">Toustéo</h1>
                 <p class="home-app-subtitle">Application open-source pour les transports toulousains et périphériques</p>
             </div>
@@ -261,10 +261,18 @@
                         </div>
                     </summary>
                     <div class="details-content">
-                        <p><strong>Aucun compte, aucun traceur :</strong> Toustéo fonctionne sans inscription et n'utilise aucun cookie publicitaire, outil de mesure d'audience ou traceur tiers.</p>
-                        <p><strong>Géolocalisation 100 % locale :</strong> lorsque vous utilisez <em>« Se localiser »</em>, le calcul des arrêts les plus proches est réalisé directement sur votre appareil à partir d'un catalogue mis en cache. Vos coordonnées GPS ne sont jamais envoyées au serveur.</p>
-                        <p><strong>Serveur sans journaux d'accès (No-Log) :</strong> aucune adresse IP, aucun historique de recherche ni aucun arrêt consulté n'est enregistré dans les journaux du serveur ou du proxy.</p>
-                        <p><strong>Données stockées uniquement chez vous :</strong> votre dernier arrêt, vos arrêts favoris et vos filtres de lignes/directions sont conservés exclusivement dans le stockage local de votre navigateur (<code>localStorage</code>). Vous pouvez les effacer à tout moment en vidant les données du site dans les réglages de votre navigateur.</p>
+                        <p>
+  <strong>Données stockées uniquement chez vous :</strong> votre dernier arrêt, vos arrêts favoris et vos filtres de lignes/directions sont conservés exclusivement dans le stockage local de votre navigateur (<code>localStorage</code>). Vous pouvez les effacer à tout moment en vidant les données du site dans les réglages de votre navigateur.
+</p>
+<p>
+  <strong>Compteurs publics transparents :</strong> seuls des compteurs horaires anonymes et globaux sont agrégés (sans IP, identifiant, arrêt ni trajet). Ils représentent l'intégralité des données à disposition de l'administrateur, à la fois en nombre et en qualité.
+</p>
+<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+  <a href="/stats" class="btn-primary" style="display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:12px;text-decoration:none;font-weight:700;background:linear-gradient(135deg,#e63967,#f3537d);color:#fff;border:1px solid rgba(255,255,255,0.16);">
+    <span>Voir les statistiques d'usage</span>
+    <span aria-hidden="true">→</span>
+  </a>
+</div>
                     </div>
                 </details>
             </div>
@@ -512,7 +520,7 @@
         </div>
     </div>
 
-    <script src="/script.js?v=v1797932381"></script>
+    <script src="/script.js?v=v1798018251"></script>
 </body>
 
 </html>

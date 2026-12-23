@@ -171,7 +171,7 @@ else
 fi
 
 echo -e "\n5) Smoke-Tests HTTP & Cohérence PWA"
-for ep in "/" "/sw.js" "/manifest.json" "/api/alerts" "/api/stops_geo" "/api/lio/status" "/api/tisseo/status"; do
+for ep in "/" "/sw.js" "/manifest.json" "/api/alerts" "/api/stops_geo" "/api/lio/status" "/api/tisseo/status" "/stats" "/api/stats"; do
   code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "${BASE_URL%/}${ep}" || echo "000")"
   if [[ "$code" == "200" ]]; then
     pass "HTTP 200 sur ${ep}"

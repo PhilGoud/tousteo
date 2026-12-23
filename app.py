@@ -200,6 +200,14 @@ logger = logging.getLogger(__name__)
 logger.addFilter(_NoClientDataFilter())
 
 app = Flask(__name__)
+
+def _safe_track(metric_key, dimension=""):
+    try:
+        from data.stats import track_metric
+        track_metric(metric_key, dimension=dimension, delta=1)
+    except Exception:
+        pass
+
 app.config['TEMPLATES_AUTO_RELOAD'] = True
 
 _rt_update_lock = threading.Lock()
@@ -685,17 +693,20 @@ rebuild_commune_stops = _SEARCH_SVC.rebuild_commune_stops
 
 @app.route('/api/route')
 def api_route():
+    _safe_track("itinerary_request")
     return _compute_route_response(include_ter_pastel=False)
 
 
 @app.route('/api/route_pastel')
 @app.route('/api/ter_pastel/route')
 def api_route_pastel():
+    _safe_track("itinerary_request")
     return _compute_route_response(include_ter_pastel=True, include_lio_ext=False)
 
 
 @app.route('/api/route_lio')
 def api_route_lio():
+    _safe_track("itinerary_request")
     return _compute_route_response(include_ter_pastel=True, include_lio_ext=True)
 
 
@@ -719,6 +730,8 @@ _ROUTE_COLORS_CACHE = _ALERTS_SVC._colors_cache
 
 @app.route("/api/alerts")
 def api_alerts():
+    if request.args.get("open") == "1":
+        _safe_track("alert_view")
     return _ALERTS_SVC.tisseo_alerts_response()
 
 @app.route("/api/crowd_alerts", methods=["GET"])
@@ -727,7 +740,14 @@ def api_crowd_alerts_list():
 
 @app.route("/api/crowd_alerts", methods=["POST"])
 def api_crowd_alerts_create():
-    return _ALERTS_SVC.crowd_create_response()
+    _resp = _ALERTS_SVC.crowd_create_response()
+    try:
+        _sc = _resp[1] if isinstance(_resp, tuple) and len(_resp) > 1 else getattr(_resp, 'status_code', 200)
+        if int(_sc) < 300:
+            _safe_track('alert_created')
+    except Exception:
+        pass
+    return _resp
 
 @app.route("/api/crowd_alerts/<alert_id>/confirm", methods=["POST"])
 def api_crowd_alerts_confirm(alert_id):
@@ -787,6 +807,8 @@ def api_stops_geo():
 
 @app.route("/api/trip/<path:trip_id>")
 def api_trip_timeline(trip_id):
+    if request.args.get("track") == "1":
+        _safe_track("live_vehicle_view")
     tid_str = str(trip_id or "").strip()
     out = []
 
@@ -1045,21 +1067,65 @@ def api_tisseo_status():
     except Exception as e:
         return jsonify({"status": "error", "error": str(e)}), 500
 
+def _infer_search_stop_dimension(resp_obj=None) -> str:
+    raw_mode = " ".join(
+        str(request.args.get(k) or "").strip().lower()
+        for k in ("mode", "network", "kind", "scope", "source", "type")
+    )
+    if any(tok in raw_mode for tok in ("lio", "car", "cars")):
+        return "lio"
+    if any(tok in raw_mode for tok in ("ter", "station", "gare", "sncf", "rail")):
+        return "station"
+    if any(tok in raw_mode for tok in ("tisseo", "pastel", "metro", "tram", "bus")):
+        return "tisseo"
+
+    data = None
+    if isinstance(resp_obj, dict):
+        data = resp_obj
+    elif hasattr(resp_obj, "get_json"):
+        try:
+            data = resp_obj.get_json(silent=True)
+        except Exception:
+            data = None
+
+    if isinstance(data, dict):
+        lio_items = data.get("lio") or data.get("lio_stops") or []
+        ter_items = data.get("stations") or data.get("ter_stations") or []
+        tisseo_items = data.get("stops") or data.get("tisseo_stops") or []
+        if lio_items and not tisseo_items and not ter_items:
+            return "lio"
+        if ter_items and not tisseo_items and not lio_items:
+            return "station"
+        if isinstance(data.get("results"), list) and data["results"]:
+            kinds = {str((it or {}).get("kind") or (it or {}).get("network") or "").lower() for it in data["results"]}
+            if kinds == {"lio"}:
+                return "lio"
+            if kinds <= {"station", "ter", "sncf"}:
+                return "station"
+            if kinds <= {"tisseo", "pastel"}:
+                return "tisseo"
+    return "tisseo"
+
+
 @app.route("/api/search")
 def api_search():
+    _safe_track("stop_search", _infer_search_stop_dimension(resp if "resp" in locals() else None))
     return _SEARCH_SVC.search_response()
 
 @app.route("/api/search_stops")
 def api_search_stops():
+    _safe_track("stop_search")
     return _SEARCH_SVC.search_stops_response()
 
 @app.route("/api/search_streets")
 def api_search_streets():
+    _safe_track("street_search")
     return _SEARCH_SVC.search_streets_response()
 
 @app.route("/api/search_pastel")
 @app.route("/api/ter_pastel/search")
 def api_search_pastel():
+    _safe_track("stop_search")
     return _SEARCH_SVC.search_pastel_response()
 
 @app.route("/api/stop_routes/<path:stop_id>")
@@ -1074,6 +1140,10 @@ def api_stop_schedules(stop_id):
 
 @app.route("/api/stop_board/<path:stop_id>")
 def api_stop_board(stop_id):
+    if request.args.get("track") == "1":
+        _sid_low = str(stop_id or '').lower()
+        _stop_dim = 'lio' if ('lio' in _sid_low or 'car' in _sid_low) else ('station' if ('stop_area' in _sid_low or 'gare' in _sid_low or 'ter' in _sid_low or 'uic' in _sid_low) else 'tisseo')
+        _safe_track('stop_view', _stop_dim)
     return _STOP_RENDERER.render_board_response(stop_id, ter_mtime=_get_ter_db_updated_at())
 
 @app.route("/api/home_previews", methods=["POST"])
@@ -1083,6 +1153,7 @@ def api_home_previews():
 @app.route("/display")
 @app.route("/display/<path:stop_id>")
 def display_page(stop_id=None):
+    _safe_track("display_view")
     from data.render_stop import resolve_display_stop_name
     sid = (stop_id or request.args.get("stop_id") or "").strip()
     stop_name = resolve_display_stop_name(
@@ -1376,6 +1447,58 @@ def api_stop_coords(stop_id):
             })
 
     return jsonify({"ok": False, "error": "Coordonnées introuvables"}), 404
+
+
+# tousteo-stats-routes
+from data.stats import start_metrics_flusher, get_stats_payload, track_metric
+
+def _stats_db_conn():
+    if "_open_db_conn" in globals() and callable(globals()["_open_db_conn"]):
+        return globals()["_open_db_conn"]()
+    import os, psycopg2
+    dsn = os.environ.get("DATABASE_URL", "")
+    if not dsn:
+        raise RuntimeError("DATABASE_URL missing")
+    return psycopg2.connect(dsn)
+
+try:
+    start_metrics_flusher(_stats_db_conn, interval_sec=5)
+except Exception as _stats_err:
+    app.logger.warning("metrics flusher disabled: %s", _stats_err)
+
+@app.route("/stats")
+def stats_page():
+    return render_template("stats.html", version=(_WEB_SVC.current_asset_tag() if "_WEB_SVC" in globals() else BOOT_ASSET_TAG))
+
+@app.route("/api/stats/event", methods=["POST"])
+def api_stats_event():
+    data = request.get_json(silent=True) or {}
+    ev = str(data.get("event") or "").strip().lower()
+    dim = str(data.get("dimension") or "").strip().lower()
+    if ev == "favorite_add":
+        if dim not in ("tisseo", "station", "lio", "street"):
+            dim = "tisseo"
+        _safe_track("favorite_add", dim)
+    elif ev in ("alert_view", "location_search"):
+        _safe_track(ev)
+    else:
+        return jsonify({"ok": False, "error": "unsupported_event"}), 400
+    resp = jsonify({"ok": True})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+@app.route("/api/stats")
+def api_stats():
+    gran = request.args.get("granularity", "day")
+    try:
+        with _stats_db_conn() as conn:
+            payload = get_stats_payload(conn, granularity=gran, flush_first=True)
+    except Exception as exc:
+        app.logger.exception("api_stats failed")
+        return jsonify({"error": "stats_unavailable", "detail": str(exc)}), 503
+    resp = jsonify(payload)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 if __name__ == '__main__':

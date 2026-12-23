@@ -24,7 +24,7 @@ Application web et PWA légère permettant de consulter en temps réel les proch
 - **Partage & Retours (Gotify)** : partage rapide d'un arrêt ou d'une vue et envoi de retours/suggestions vers un serveur **Gotify** lorsqu'il est configuré.
 - **PWA** : installable sur mobile et desktop avec mise en cache des ressources statiques (Gzip + ETag/304), gestion de version (`?v=...`) et rechargement propre lors des mises à jour du Service Worker.
 
-## Architecture (v41)
+## Architecture (v42)
 
 - `app.py` : point d'entrée Flask et orchestration des services.
 - `webserver.py` : couche HTTP, cache mémoire des assets, minification, ETag/304, Gzip, tag de version et intégration Gotify.
@@ -103,7 +103,7 @@ services:
       retries: 5
 
   tousteo:
-    image: philgoud/tousteo:v41
+    image: philgoud/tousteo:v42
     container_name: tousteo
     restart: unless-stopped
     depends_on:
@@ -166,7 +166,7 @@ docker run -d \
   -e GOTIFY_URL=https://gotify.exemple.fr \
   -e GOTIFY_TOKEN=votre_token_application_gotify \
   -v ./data:/app/data \
-  philgoud/tousteo:v41
+  philgoud/tousteo:v42
 ```
 
 ### Depuis les sources (build local)

@@ -1,5 +1,5 @@
 // lowNetworkTimeout : bascule vite sur le cache en cas de réseau lent ou instable
-const SW_VER = 'v1797932381';
+const SW_VER = 'v1798018251';
 const CACHE_NAME = `tousteo-${SW_VER}`;
 
 const ASSETS = [
@@ -45,6 +45,7 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+self.addEventListener('fetch', (e) => { try { const u = new URL(e.request.url); if (u.pathname === '/stats' || u.pathname.startsWith('/api/stats')) return; } catch (_) {} });
 self.addEventListener('fetch', (event) => {
     if (event.request.method !== 'GET') return;
     event.respondWith(

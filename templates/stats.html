@@ -1,0 +1,1504 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Toustéo — Statistiques anonymes</title>
+  <meta name="theme-color" content="#1b1642" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="icon" href="/logo.webp?v=v1798018251 version }}" />
+  <link rel="apple-touch-icon" href="/logo.webp?v=v1798018251 version }}" />
+  <link rel="stylesheet" href="/style.css?v=v1798018251 version }}" />
+  <style>
+    body.stats-page {
+      padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .stats-shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(14px, 2vw, 20px);
+    }
+
+    /* Panneau principal d'en-tête calqué sur la vue arrêt Toustéo */
+    .stats-hero-panel {
+      padding-bottom: clamp(14px, 1.8vw, 18px);
+      overflow: hidden !important;
+    }
+
+    .stats-hero-panel .stop-top-header {
+      margin-bottom: clamp(14px, 1.8vw, 18px);
+    }
+
+    .stats-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .stats-gran-bar {
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      padding: 4px;
+      border-radius: 14px !important;
+      flex: 1 1 320px;
+      max-width: 460px;
+      height: auto !important;
+      min-height: 0 !important;
+      align-self: center;
+    }
+    .stats-gran-bar .itin-tab-btn {
+      min-height: 36px;
+      height: 36px;
+      padding: 0 8px;
+      border-radius: 10px !important;
+      white-space: nowrap;
+    }
+
+    .stats-meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stats-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(15, 12, 38, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      color: #e4e1f5;
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .stats-pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 8px rgba(74, 222, 128, 0.7);
+    }
+
+    @keyframes spinRefresh {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .btn-header-circle.is-loading svg {
+      animation: spinRefresh 0.75s linear infinite;
+    }
+
+    /* Grille KPI style cartes Toustéo */
+    .stats-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(10px, 1.5vw, 14px);
+    }
+
+    @media (min-width: 860px) {
+      .stats-kpi-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 1120px) {
+      .stats-kpi-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+    }
+
+    .stats-kpi-card {
+      background: linear-gradient(145deg, rgba(44, 38, 96, 0.9) 0%, rgba(28, 23, 66, 0.95) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 13px 14px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .stats-kpi-card.is-primary {
+      border-color: rgba(243, 83, 125, 0.45);
+      box-shadow: 0 10px 26px rgba(230, 57, 103, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .stats-kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .stats-kpi-label {
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+
+    .stats-kpi-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    .stats-kpi-value {
+      font-size: clamp(1.45rem, 2.3vw, 1.8rem);
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .stats-kpi-sub {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      font-size: 0.76rem;
+      color: #cfcbe8;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.3;
+    }
+
+    .stats-kpi-sub span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .stats-mini-bar {
+      display: flex;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.08);
+      margin-top: auto;
+    }
+
+    .stats-mini-bar > i {
+      display: block;
+      height: 100%;
+      transition: width 0.25s ease;
+    }
+
+    /* Cartes de graphiques */
+    .stats-charts-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(14px, 2vw, 20px);
+    }
+
+    @media (min-width: 860px) {
+      .stats-charts-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .stats-chart-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: clamp(14px, 2vw, 20px);
+      overflow: hidden !important;
+    }
+
+    .stats-chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px 12px;
+    }
+
+    .stats-chart-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .stats-chart-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 800;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stats-chart-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stats-inspect-banner {
+      min-height: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px 10px;
+      padding: 6px 11px;
+      border-radius: 12px;
+      background: rgba(15, 12, 38, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      font-size: 0.77rem;
+      line-height: 1.35;
+      color: #e4e1f5;
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+    }
+    .stats-kpi-sub {
+      gap: 4px 10px;
+    }
+
+    .stats-inspect-banner.is-active {
+      border-color: rgba(243, 83, 125, 0.55);
+      background: rgba(230, 57, 103, 0.14);
+    }
+
+    .stats-inspect-time {
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .stats-inspect-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .stats-chart-stage {
+      position: relative;
+      width: 100%;
+      background: rgba(13, 10, 34, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 14px;
+      padding: 8px 6px 4px 4px;
+    }
+
+    svg.stats-svg {
+      width: 100%;
+      height: 220px;
+      display: block;
+      overflow: visible;
+      touch-action: pan-y;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .stats-svg .slot-hit {
+      fill: transparent;
+      cursor: pointer;
+    }
+
+    .stats-svg .slot-highlight {
+      fill: rgba(243, 83, 125, 0.08);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+
+    .stats-svg .slot-group.is-selected .slot-highlight,
+    .stats-svg .slot-group:hover .slot-highlight {
+      opacity: 1;
+    }
+
+    /* Légendes interactives (style pilules Toustéo) */
+    .stats-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 2px;
+    }
+
+    .stats-legend-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.77rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: opacity 0.16s ease, background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+    }
+
+    .stats-legend-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .stats-legend-btn:active {
+      transform: scale(0.96);
+    }
+
+    .stats-legend-btn.is-muted {
+      opacity: 0.38;
+      filter: grayscale(60%);
+    }
+
+    .stats-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 0 6px currentColor;
+    }
+
+    .stats-legend-count {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.28);
+      color: #e4e1f5;
+      font-size: 0.72rem;
+    }
+
+    .stats-footer-note {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      padding: 4px 10px;
+      line-height: 1.45;
+    }
+
+    .stats-error-banner {
+      display: none;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(244, 63, 94, 0.18);
+      border: 1px solid rgba(251, 113, 133, 0.5);
+      color: #ffd6e0;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    @media (max-width: 600px) {
+      svg.stats-svg {
+        height: 196px;
+      }
+      .stats-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .stats-gran-bar {
+        max-width: none;
+      }
+      .stats-meta-pills {
+        justify-content: space-between;
+      }
+    }
+  
+    /* Fix anti-étirement barre Heure/Jour/Mois/Année */
+    .stats-toolbar {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+    }
+    .stats-gran-bar,
+    .stats-hero-panel .itin-tabs-bar.stats-gran-bar {
+      display: grid !important;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+      gap: 4px !important;
+      padding: 4px !important;
+      height: 44px !important;
+      min-height: 44px !important;
+      max-height: 44px !important;
+      max-width: 100% !important;
+      border-radius: 14px !important;
+      overflow: hidden !important;
+    }
+    .stats-gran-bar .itin-tab-btn {
+      height: 36px !important;
+      min-height: 36px !important;
+      max-height: 36px !important;
+      padding: 0 6px !important;
+      border-radius: 10px !important;
+      font-size: 0.84rem !important;
+      line-height: 1 !important;
+      white-space: nowrap !important;
+    }
+
+    /* KPI plus compacts et lisibles sur mobile */
+    .stats-kpi-card {
+      padding: 11px 12px;
+      gap: 6px;
+    }
+    .stats-kpi-label {
+      font-size: 0.69rem;
+      letter-spacing: 0.04em;
+    }
+    .stats-kpi-value {
+      font-size: clamp(1.3rem, 5vw, 1.65rem);
+    }
+    .stats-kpi-sub {
+      gap: 3px 7px;
+      font-size: 0.71rem;
+    }
+
+    /* Surbrillance discrète sur le créneau actif */
+    .stats-svg .slot-highlight {
+      fill: rgba(255, 255, 255, 0.045) !important;
+      opacity: 0;
+    }
+    .stats-svg .slot-active-line {
+      stroke: rgba(243, 83, 125, 0.65);
+      stroke-width: 1.5;
+      stroke-dasharray: 3 3;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .stats-svg .slot-group.is-selected .slot-active-line,
+    .stats-svg .slot-group:hover .slot-active-line {
+      opacity: 1;
+    }
+
+  
+    .stats-chart-panel {
+      scroll-margin-top: 16px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .stats-chart-panel.is-jump-target {
+      border-color: rgba(243, 83, 125, 0.85) !important;
+      box-shadow: 0 0 0 3px rgba(243, 83, 125, 0.28), 0 16px 38px rgba(0, 0, 0, 0.48) !important;
+    }
+    .stats-kpi-card {
+      cursor: pointer;
+      text-align: left;
+      position: relative;
+      transition: transform 0.14s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .stats-kpi-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(243, 83, 125, 0.65);
+    }
+    .stats-kpi-card:active {
+      transform: scale(0.98);
+    }
+    .stats-kpi-sub {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3px 8px;
+    }
+    .stats-kpi-sub.is-single {
+      grid-template-columns: 1fr;
+    }
+    .stats-chart-stage {
+      padding: 8px 14px 6px 4px;
+    }
+    .stats-empty-hint {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+
+      .stats-kpi-card {
+      justify-content: space-between;
+    }
+
+    /* --- Conteneur unique façon modale & allègement visuel --- */
+    .stats-modal-panel {
+      padding: 0;
+      overflow: hidden !important;
+    }
+    .stats-modal-panel .stop-top-header {
+      margin: 0;
+      border-radius: 0;
+    }
+    .stats-modal-panel .stats-toolbar {
+      padding: 14px clamp(14px, 2vw, 22px) 12px;
+      background: rgba(15, 12, 38, 0.28);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .stats-modal-body {
+      padding: clamp(14px, 2vw, 22px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .stats-divider {
+      border: 0;
+      height: 1px;
+      margin: 2px 0;
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .stats-kpi-card {
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: none;
+      border-radius: 14px;
+      padding: 11px 12px;
+    }
+    .stats-kpi-card.is-primary {
+      background: rgba(230, 57, 103, 0.07);
+      border-color: rgba(243, 83, 125, 0.35);
+      box-shadow: none;
+    }
+    .stats-kpi-icon {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.09);
+    }
+    .stats-charts-grid {
+      gap: 14px;
+    }
+    .stats-chart-panel {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: none;
+    }
+    .stats-chart-panel.is-main {
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .stats-chart-panel.is-jump-target {
+      border-color: rgba(243, 83, 125, 0.75) !important;
+      box-shadow: 0 0 0 2px rgba(243, 83, 125, 0.25) !important;
+    }
+    .stats-inspect-banner {
+      background: rgba(13, 10, 34, 0.35);
+      border-color: rgba(255, 255, 255, 0.07);
+      padding: 5px 10px;
+      font-size: 0.75rem;
+    }
+    .stats-inspect-banner.is-active {
+      background: rgba(230, 57, 103, 0.09);
+      border-color: rgba(243, 83, 125, 0.35);
+    }
+    .stats-chart-stage {
+      background: rgba(13, 10, 34, 0.28);
+      border-color: rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+    }
+    .stats-legend-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(255, 255, 255, 0.11);
+      padding: 4px 9px;
+      font-size: 0.74rem;
+    }
+    .stats-pill {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.1);
+      padding: 5px 10px;
+      font-size: 0.75rem;
+    }
+    .stats-footer-note {
+      margin: 2px 0 0;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 0.75rem;
+    }
+
+  
+    /* --- Compacité ciblée + typographie SVG agrandie --- */
+    .stats-modal-body {
+      padding: 10px 12px 14px;
+      gap: 10px;
+    }
+    .stats-modal-panel .stats-toolbar {
+      padding: 10px 12px;
+      gap: 8px;
+    }
+    .stats-divider {
+      margin: 0;
+    }
+    .stats-kpi-grid {
+      gap: 8px;
+    }
+    .stats-kpi-card {
+      padding: 10px 11px;
+      gap: 5px;
+      border-radius: 12px;
+    }
+    .stats-kpi-label {
+      font-size: 0.72rem;
+      letter-spacing: 0.04em;
+    }
+    .stats-kpi-value {
+      font-size: clamp(1.35rem, 5.2vw, 1.7rem);
+    }
+    .stats-kpi-sub {
+      font-size: 0.74rem;
+      gap: 3px 8px;
+    }
+    .stats-charts-grid {
+      gap: 10px;
+    }
+    .stats-chart-panel {
+      padding: 10px 11px;
+      gap: 7px;
+      border-radius: 13px;
+    }
+    .stats-chart-title {
+      font-size: 1rem;
+    }
+    .stats-chart-subtitle {
+      font-size: 0.78rem;
+    }
+    .stats-inspect-banner {
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      line-height: 1.3;
+      min-height: 0;
+    }
+    .stats-chart-stage {
+      padding: 4px 6px 2px 2px;
+      border-radius: 10px;
+    }
+    svg.stats-svg {
+      height: 184px;
+    }
+    @media (max-width: 600px) {
+      svg.stats-svg {
+        height: 172px;
+      }
+    }
+    .stats-legend-btn {
+      padding: 4px 9px;
+      font-size: 0.75rem;
+    }
+    .stats-legend-count {
+      font-size: 0.72rem;
+    }
+    .stats-pill {
+      padding: 5px 10px;
+      font-size: 0.75rem;
+    }
+    .stats-footer-note {
+      padding-top: 8px;
+      font-size: 0.75rem;
+    }
+
+  </style>
+</head>
+<body class="stats-page">
+  <main class="stats-shell">
+    <!-- En-tête identique à la charte Toustéo -->
+    <section class="panel stats-hero-panel stats-modal-panel">
+      <div class="panel-header-wrapper stop-top-header">
+        <div class="header-actions-left">
+          <a href="/" class="btn-header-circle" title="Retour à l'accueil" aria-label="Retour à l'accueil">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+          </a>
+        </div>
+
+        <div class="stop-header-center">
+          <h1 class="stop-header-title">Statistiques d'usage</h1>
+          <span class="stop-header-subtitle">Compteurs agrégés anonymes • Politique Zéro Log</span>
+        </div>
+
+        <div class="header-actions-right">
+          <button type="button" id="btn-refresh" class="btn-header-circle" title="Actualiser les données" aria-label="Actualiser les données">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <polyline points="1 20 1 14 7 14"></polyline>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="stats-toolbar">
+        <div class="itin-tabs-bar stats-gran-bar" role="tablist" aria-label="Période d'analyse">
+          <button type="button" role="tab" aria-selected="false" class="itin-tab-btn" data-gran="hour">Heure</button>
+          <button type="button" role="tab" aria-selected="true" class="itin-tab-btn is-active" data-gran="day">Jour</button>
+          <button type="button" role="tab" aria-selected="false" class="itin-tab-btn" data-gran="month">Mois</button>
+          <button type="button" role="tab" aria-selected="false" class="itin-tab-btn" data-gran="year">Année</button>
+        </div>
+
+        <div class="stats-meta-pills">
+          <span class="stats-pill">
+            <span class="stats-pill-dot" aria-hidden="true"></span>
+            <span id="lbl-window">30 derniers jours</span>
+          </span>
+          <span class="stats-pill" id="lbl-updated">Mise à jour…</span>
+        </div>
+      </div>
+
+      <div class="stats-modal-body">
+        <div id="stats-error" class="stats-error-banner" role="alert"></div>
+
+        <!-- Cartes de synthèse KPI -->
+        <section class="stats-kpi-grid" id="kpis" aria-label="Indicateurs clés"></section>
+
+        <hr class="stats-divider" />
+
+        <!-- Graphique principal pleine largeur -->
+        <section class="stats-chart-panel is-main" id="panel-chart-main">
+      <div class="stats-chart-head">
+        <div class="stats-chart-title-group">
+          <h2 class="stats-chart-title">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f3537d" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+            <span>Activité principale</span>
+          </h2>
+          <span class="stats-chart-subtitle" id="sub-main">Touchez une barre pour détailler un créneau, ou une pilule pour filtrer</span>
+        </div>
+      </div>
+      <div class="stats-inspect-banner" id="inspect-main">Sélectionnez un créneau sur le graphique pour inspecter les valeurs exactes.</div>
+      <div class="stats-chart-stage">
+        <svg class="stats-svg" id="chart-main" viewBox="0 0 720 212"></svg>
+      </div>
+      <div class="stats-legend" id="legend-main"></div>
+    </section>
+
+    <!-- Grille 2x2 de graphiques détaillés -->
+    <div class="stats-charts-grid">
+      <section class="stats-chart-panel" id="panel-chart-stops">
+        <div class="stats-chart-head">
+          <div class="stats-chart-title-group">
+            <h2 class="stats-chart-title">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"></rect><line x1="7" y1="9" x2="17" y2="9"></line><line x1="7" y1="14" x2="13" y2="14"></line></svg>
+              <span>Vues arrêt par réseau</span>
+            </h2>
+            <span class="stats-chart-subtitle">Répartition cumulée Tisséo • Gares TER • Cars liO</span>
+          </div>
+        </div>
+        <div class="stats-inspect-banner" id="inspect-stops">Touchez une barre pour voir la répartition du créneau.</div>
+        <div class="stats-chart-stage">
+          <svg class="stats-svg" id="chart-stops" viewBox="0 0 640 212"></svg>
+        </div>
+        <div class="stats-legend" id="legend-stops"></div>
+      </section>
+
+      <section class="stats-chart-panel" id="panel-chart-favs">
+        <div class="stats-chart-head">
+          <div class="stats-chart-title-group">
+            <h2 class="stats-chart-title">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#ffd166" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+              <span>Mises en favoris par type</span>
+            </h2>
+            <span class="stats-chart-subtitle">Ajouts enregistrés (hors suppressions locales)</span>
+          </div>
+        </div>
+        <div class="stats-inspect-banner" id="inspect-favs">Touchez une barre pour voir les ajouts en favoris.</div>
+        <div class="stats-chart-stage">
+          <svg class="stats-svg" id="chart-favs" viewBox="0 0 640 212"></svg>
+        </div>
+        <div class="stats-legend" id="legend-favs"></div>
+      </section>
+
+      <section class="stats-chart-panel" id="panel-chart-search-stops">
+        <div class="stats-chart-head">
+          <div class="stats-chart-title-group">
+            <h2 class="stats-chart-title">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#f3537d" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              <span>Recherches d'arrêts par réseau</span>
+            </h2>
+            <span class="stats-chart-subtitle">Cumul Tisséo • TER • liO</span>
+          </div>
+        </div>
+        <div class="stats-inspect-banner" id="inspect-search-stops">Touchez une barre pour détailler les recherches d'arrêts.</div>
+        <div class="stats-chart-stage">
+          <svg class="stats-svg" id="chart-search-stops" viewBox="0 0 640 212"></svg>
+        </div>
+        <div class="stats-legend" id="legend-search-stops"></div>
+      </section>
+
+      <section class="stats-chart-panel" id="panel-chart-geo">
+        <div class="stats-chart-head">
+          <div class="stats-chart-title-group">
+            <h2 class="stats-chart-title">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#4ade80" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+              <span>Recherches géographiques</span>
+            </h2>
+            <span class="stats-chart-subtitle">Proximité GPS + Nom de rue</span>
+          </div>
+        </div>
+        <div class="stats-inspect-banner" id="inspect-geo">Touchez une barre pour comparer GPS et rues.</div>
+        <div class="stats-chart-stage">
+          <svg class="stats-svg" id="chart-geo" viewBox="0 0 640 212"></svg>
+        </div>
+        <div class="stats-legend" id="legend-geo"></div>
+      </section>
+
+      <section class="stats-chart-panel" id="panel-chart-itin">
+        <div class="stats-chart-head">
+          <div class="stats-chart-title-group">
+            <h2 class="stats-chart-title">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#ffd166" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+              <span>Itinéraires par réseau</span>
+            </h2>
+            <span class="stats-chart-subtitle">Cumul Pastel • Pastel+ • liO</span>
+          </div>
+        </div>
+        <div class="stats-inspect-banner" id="inspect-itin">Touchez une barre pour détailler les itinéraires.</div>
+        <div class="stats-chart-stage">
+          <svg class="stats-svg" id="chart-itin" viewBox="0 0 640 212"></svg>
+        </div>
+        <div class="stats-legend" id="legend-itin"></div>
+      </section>
+
+      <section class="stats-chart-panel" id="panel-chart-alerts">
+        <div class="stats-chart-head">
+          <div class="stats-chart-title-group">
+            <h2 class="stats-chart-title">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#fb7185" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+              <span>Alertes communauté &amp; info-trafic</span>
+            </h2>
+            <span class="stats-chart-subtitle">Cumul signalements créés + ouvertures des alertes</span>
+          </div>
+        </div>
+        <div class="stats-inspect-banner" id="inspect-alerts">Touchez une barre pour détailler les alertes.</div>
+        <div class="stats-chart-stage">
+          <svg class="stats-svg" id="chart-alerts" viewBox="0 0 640 212"></svg>
+        </div>
+        <div class="stats-legend" id="legend-alerts"></div>
+      </section>
+    </div>
+
+        <p class="stats-footer-note" id="meta">
+          Zéro Log : aucune adresse IP, aucun identifiant d'appareil, aucun arrêt ni trajet n'est enregistré. Seuls des compteurs horaires globaux sont agrégés. Ces données représentent l'intégralité à disposition de l'administrateur, à la fois en nombre et en qualité.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const nf = new Intl.NumberFormat('fr-FR');
+    const WINDOW_LABELS = {
+      hour: '6 dernières heures (par heure)',
+      day: '7 derniers jours (par jour)',
+      month: '6 derniers mois (par mois)',
+      year: '5 dernières années (par an)'
+    };
+
+    const ALL_METRIC_KEYS = [
+      'stop_search_tisseo', 'stop_search_station', 'stop_search_lio', 'stop_search', 'stop_view_tisseo', 'stop_view_station', 'stop_view_lio', 'stop_view_total',
+      'live_vehicle_view', 'display_view', 'itinerary_pastel', 'itinerary_pastel_plus', 'itinerary_lio', 'itinerary_request',
+      'alert_created', 'alert_view',
+      'favorite_add_tisseo', 'favorite_add_station', 'favorite_add_lio', 'location_search', 'street_search'
+    ];
+
+    const CHARTS_CFG = [
+      {
+        id: 'main',
+        svgId: 'chart-main',
+        legendId: 'legend-main',
+        inspectId: 'inspect-main',
+        viewW: 720,
+        stacked: true,
+        keys: ['live_vehicle_view', 'display_view', 'stop_view_total'],
+        labels: ['Live', 'Panneau', 'Arrêt'],
+        colors: ['#4ade80', '#a78bfa', '#f3537d']
+      },
+      {
+        id: 'stops',
+        svgId: 'chart-stops',
+        legendId: 'legend-stops',
+        inspectId: 'inspect-stops',
+        viewW: 640,
+        stacked: true,
+        keys: ['stop_view_tisseo', 'stop_view_station', 'stop_view_lio'],
+        labels: ['Tisséo', 'Gare TER', 'Car liO'],
+        colors: ['#f3537d', '#f59e0b', '#38bdf8']
+      },
+      {
+        id: 'favs',
+        svgId: 'chart-favs',
+        legendId: 'legend-favs',
+        inspectId: 'inspect-favs',
+        viewW: 640,
+        stacked: true,
+        keys: ['favorite_add_tisseo', 'favorite_add_station', 'favorite_add_lio'],
+        labels: ['Tisséo', 'Gare TER', 'Car liO'],
+        colors: ['#f3537d', '#ffd166', '#38bdf8']
+      },
+      {
+        id: 'search_stops',
+        svgId: 'chart-search-stops',
+        legendId: 'legend-search-stops',
+        inspectId: 'inspect-search-stops',
+        viewW: 640,
+        stacked: true,
+        keys: ['stop_search_tisseo', 'stop_search_station', 'stop_search_lio'],
+        labels: ['Tisséo', 'TER', 'liO'],
+        colors: ['#f3537d', '#f59e0b', '#38bdf8']
+      },
+      {
+        id: 'geo',
+        svgId: 'chart-geo',
+        legendId: 'legend-geo',
+        inspectId: 'inspect-geo',
+        viewW: 640,
+        stacked: true,
+        keys: ['location_search', 'street_search'],
+        labels: ['Proximité GPS', 'Recherche rue'],
+        colors: ['#4ade80', '#c084fc']
+      },
+      {
+        id: 'itin',
+        svgId: 'chart-itin',
+        legendId: 'legend-itin',
+        inspectId: 'inspect-itin',
+        viewW: 640,
+        stacked: true,
+        keys: ['itinerary_pastel', 'itinerary_pastel_plus', 'itinerary_lio'],
+        labels: ['Pastel', 'Pastel+', 'liO'],
+        colors: ['#f3537d', '#ffd166', '#38bdf8']
+      },
+      {
+        id: 'alerts',
+        svgId: 'chart-alerts',
+        legendId: 'legend-alerts',
+        inspectId: 'inspect-alerts',
+        viewW: 640,
+        stacked: true,
+        keys: ['alert_created', 'alert_view'],
+        labels: ['Alertes créées', 'Ouvertures alertes'],
+        colors: ['#fb7185', '#38bdf8']
+      }
+    ];
+
+    const state = {
+      gran: 'day',
+      data: null,
+      filledSeries: [],
+      windowTotals: {},
+      mutedKeys: {},
+      selectedIdx: {}
+    };
+
+    function fmtNum(n) {
+      return nf.format(Number(n || 0));
+    }
+
+    /* Normalise une date locale Europe/Paris renvoyée sans offset par date_trunc */
+    function parseBucketKey(raw, gran) {
+      const s = String(raw || '').trim();
+      const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}))?/);
+      if (!m) return s;
+      const [, y, mo, d, h = '00'] = m;
+      if (gran === 'year') return `${y}`;
+      if (gran === 'month') return `${y}-${mo}`;
+      if (gran === 'day') return `${y}-${mo}-${d}`;
+      return `${y}-${mo}-${d}T${h}`;
+    }
+
+    function parisNowParts() {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Paris',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', hourCycle: 'h23'
+      }).formatToParts(new Date());
+      const map = {};
+      parts.forEach((p) => { map[p.type] = p.value; });
+      return {
+        year: Number(map.year),
+        month: Number(map.month),
+        day: Number(map.day),
+        hour: Number(map.hour)
+      };
+    }
+
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    /* Génère une frise chronologique complète sans trous pour la granularité choisie */
+    function buildContinuousSeries(rawSeries, gran) {
+      const byKey = new Map();
+      (rawSeries || []).forEach((row) => {
+        byKey.set(parseBucketKey(row.bucket, gran), row);
+      });
+
+      const p = parisNowParts();
+      const slots = [];
+
+      if (gran === 'hour') {
+        const anchor = new Date(Date.UTC(p.year, p.month - 1, p.day, p.hour, 0, 0));
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(anchor.getTime() - i * 3600 * 1000);
+          const key = `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}`;
+          slots.push({
+            key,
+            axisLabel: `${pad2(d.getUTCHours())}h`,
+            fullLabel: `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)} à ${pad2(d.getUTCHours())}h00`
+          });
+        }
+      } else if (gran === 'day') {
+        const anchor = new Date(Date.UTC(p.year, p.month - 1, p.day));
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(anchor.getTime() - i * 86400 * 1000);
+          const key = `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+          slots.push({
+            key,
+            axisLabel: `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}`,
+            fullLabel: d.toLocaleDateString('fr-FR', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: 'short' })
+          });
+        }
+      } else if (gran === 'month') {
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(Date.UTC(p.year, p.month - 1 - i, 1));
+          const key = `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}`;
+          slots.push({
+            key,
+            axisLabel: d.toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'short' }).replace('.', ''),
+            fullLabel: d.toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' })
+          });
+        }
+      } else {
+        for (let i = 4; i >= 0; i--) {
+          const y = p.year - i;
+          const key = `${y}`;
+          slots.push({ key, axisLabel: `${y}`, fullLabel: `Année ${y}` });
+        }
+      }
+
+      return slots.map((slot) => {
+        const existing = byKey.get(slot.key) || {};
+        const item = {
+          _key: slot.key,
+          _axisLabel: slot.axisLabel,
+          _fullLabel: slot.fullLabel
+        };
+        ALL_METRIC_KEYS.forEach((k) => {
+          item[k] = Number(existing[k] || 0);
+        });
+        item.stop_view_total =
+          (existing.stop_view_total !== undefined ? Number(existing.stop_view_total || 0) : 0)
+          || (item.stop_view_tisseo + item.stop_view_station + item.stop_view_lio);
+        return item;
+      });
+    }
+
+    function niceScaleMax(rawMax) {
+      if (rawMax <= 4) return 4;
+      const mag = Math.pow(10, Math.floor(Math.log10(rawMax)));
+      const norm = rawMax / mag;
+      let step = 10;
+      if (norm <= 1.2) step = 1.2;
+      else if (norm <= 1.5) step = 1.5;
+      else if (norm <= 2) step = 2;
+      else if (norm <= 3) step = 3;
+      else if (norm <= 4) step = 4;
+      else if (norm <= 5) step = 5;
+      else if (norm <= 6) step = 6;
+      else if (norm <= 8) step = 8;
+      return Math.ceil(step * mag);
+    }
+
+    function miniSplitBar(segments) {
+      const sum = segments.reduce((a, b) => a + b.v, 0);
+      if (sum <= 0) {
+        return '<div class="stats-mini-bar"><i style="width:100%;background:rgba(255,255,255,0.08)"></i></div>';
+      }
+      return '<div class="stats-mini-bar">' + segments.map((s) => {
+        const pct = ((s.v / sum) * 100).toFixed(1);
+        return `<i style="width:${pct}%;background:${s.c}"></i>`;
+      }).join('') + '</div>';
+    }
+
+    function jumpToChart(panelId) {
+      const el = document.getElementById(panelId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.remove('is-jump-target');
+      void el.offsetWidth;
+      el.classList.add('is-jump-target');
+      window.setTimeout(() => el.classList.remove('is-jump-target'), 1300);
+    }
+
+        function sliceSeriesForWindow(series, gran) {
+      const limits = { hour: 6, day: 7, month: 6, year: 5 };
+      const maxLen = limits[gran] || series.length;
+      return series.length > maxLen ? series.slice(-maxLen) : series;
+    }
+
+    function computeWindowTotals(series) {
+      const sums = {};
+      ALL_METRIC_KEYS.forEach((k) => { sums[k] = 0; });
+      (series || []).forEach((pt) => {
+        ALL_METRIC_KEYS.forEach((k) => {
+          sums[k] += Number(pt[k] || 0);
+        });
+      });
+      sums.stop_view_total =
+        (sums.stop_view_tisseo || 0) + (sums.stop_view_station || 0) + (sums.stop_view_lio || 0);
+      sums.stop_view_subtotal = sums.stop_view_total;
+      sums.stop_search_total =
+        (sums.stop_search_tisseo || 0) + (sums.stop_search_station || 0) + (sums.stop_search_lio || 0);
+      sums.favorite_add_total =
+        (sums.favorite_add_tisseo || 0) + (sums.favorite_add_station || 0) + (sums.favorite_add_lio || 0);
+      sums.itinerary_total =
+        (sums.itinerary_pastel || 0) + (sums.itinerary_pastel_plus || 0) + (sums.itinerary_lio || 0);
+      return sums;
+    }
+
+    function renderKpis(t) {
+      const searchTotal = (t.stop_search || 0) + (t.street_search || 0) + (t.location_search || 0);
+      const stopTotal = t.stop_view_total || 0;
+      const favTotal = t.favorite_add_total || 0;
+      const stopViewTotal =
+        (t.stop_view_total !== undefined
+          ? t.stop_view_total
+          : ((t.stop_view_tisseo || 0) + (t.stop_view_station || 0) + (t.stop_view_lio || 0)));
+      const vueTotal =
+        (t.live_vehicle_view || 0)
+        + (t.display_view || 0)
+        + stopViewTotal;
+      const itinTotal = (t.itinerary_total !== undefined)
+        ? t.itinerary_total
+        : ((t.itinerary_pastel || 0) + (t.itinerary_pastel_plus || 0) + (t.itinerary_lio || 0));
+
+      document.getElementById('kpis').innerHTML = `
+        <article class="stats-kpi-card is-primary" role="button" tabindex="0" data-jump="panel-chart-stops" aria-label="Voir le graphe Vues arrêt">
+          <div class="stats-kpi-top">
+            <span class="stats-kpi-label">Vues arrêt</span>
+            <span class="stats-kpi-icon" style="color:#f3537d">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"></rect><line x1="7" y1="9" x2="17" y2="9"></line><line x1="7" y1="14" x2="12" y2="14"></line></svg>
+            </span>
+          </div>
+          <div class="stats-kpi-value">${fmtNum(stopTotal)}</div>
+          <div class="stats-kpi-sub">
+            <span><i class="stats-swatch" style="background:#f3537d;color:#f3537d"></i>Tisséo ${fmtNum(t.stop_view_tisseo)}</span>
+            <span><i class="stats-swatch" style="background:#f59e0b;color:#f59e0b"></i>TER ${fmtNum(t.stop_view_station)}</span>
+            <span><i class="stats-swatch" style="background:#38bdf8;color:#38bdf8"></i>liO ${fmtNum(t.stop_view_lio)}</span>
+          </div>
+          ${miniSplitBar([
+            { v: t.stop_view_tisseo || 0, c: '#f3537d' },
+            { v: t.stop_view_station || 0, c: '#f59e0b' },
+            { v: t.stop_view_lio || 0, c: '#38bdf8' }
+          ])}
+        </article>
+
+        <article class="stats-kpi-card" role="button" tabindex="0" data-jump="panel-chart-search-stops" aria-label="Voir le graphe Recherches d'arrêts par réseau">
+          <div class="stats-kpi-top">
+            <span class="stats-kpi-label">Recherches</span>
+            <span class="stats-kpi-icon" style="color:#4ade80">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            </span>
+          </div>
+          <div class="stats-kpi-value">${fmtNum(searchTotal)}</div>
+          <div class="stats-kpi-sub">
+            <span><i class="stats-swatch" style="background:#f3537d;color:#f3537d"></i>Tisséo ${fmtNum(t.stop_search_tisseo)}</span>
+            <span><i class="stats-swatch" style="background:#f59e0b;color:#f59e0b"></i>TER ${fmtNum(t.stop_search_station)}</span>
+            <span><i class="stats-swatch" style="background:#38bdf8;color:#38bdf8"></i>liO ${fmtNum(t.stop_search_lio)}</span>
+            <span><i class="stats-swatch" style="background:#4ade80;color:#4ade80"></i>GPS ${fmtNum(t.location_search)}</span>
+            <span><i class="stats-swatch" style="background:#c084fc;color:#c084fc"></i>Rue ${fmtNum(t.street_search)}</span>
+          </div>
+          ${miniSplitBar([
+            { v: t.stop_search_tisseo || 0, c: '#f3537d' },
+            { v: t.stop_search_station || 0, c: '#f59e0b' },
+            { v: t.stop_search_lio || 0, c: '#38bdf8' },
+            { v: t.location_search || 0, c: '#4ade80' },
+            { v: t.street_search || 0, c: '#c084fc' }
+          ])}
+        </article>
+
+        <article class="stats-kpi-card" role="button" tabindex="0" data-jump="panel-chart-itin" aria-label="Voir le graphe Itinéraires">
+          <div class="stats-kpi-top">
+            <span class="stats-kpi-label">Itinéraires</span>
+            <span class="stats-kpi-icon" style="color:#ffd166">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+            </span>
+          </div>
+          <div class="stats-kpi-value">${fmtNum(itinTotal)}</div>
+          <div class="stats-kpi-sub">
+            <span><i class="stats-swatch" style="background:#f3537d;color:#f3537d"></i>Pastel ${fmtNum(t.itinerary_pastel)}</span>
+            <span><i class="stats-swatch" style="background:#ffd166;color:#ffd166"></i>Pastel+ ${fmtNum(t.itinerary_pastel_plus)}</span>
+            <span><i class="stats-swatch" style="background:#38bdf8;color:#38bdf8"></i>liO ${fmtNum(t.itinerary_lio)}</span>
+          </div>
+          ${miniSplitBar([
+            { v: t.itinerary_pastel || 0, c: '#f3537d' },
+            { v: t.itinerary_pastel_plus || 0, c: '#ffd166' },
+            { v: t.itinerary_lio || 0, c: '#38bdf8' }
+          ])}
+        </article>
+
+        <article class="stats-kpi-card" role="button" tabindex="0" data-jump="panel-chart-main" aria-label="Voir le graphe Vue">
+          <div class="stats-kpi-top">
+            <span class="stats-kpi-label">Vue</span>
+            <span class="stats-kpi-icon" style="color:#a78bfa">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+            </span>
+          </div>
+          <div class="stats-kpi-value">${fmtNum(vueTotal)}</div>
+          <div class="stats-kpi-sub">
+            <span><i class="stats-swatch" style="background:#4ade80;color:#4ade80"></i>Live ${fmtNum(t.live_vehicle_view)}</span>
+            <span><i class="stats-swatch" style="background:#a78bfa;color:#a78bfa"></i>Panneau ${fmtNum(t.display_view)}</span>
+            <span><i class="stats-swatch" style="background:#f3537d;color:#f3537d"></i>Arrêt ${fmtNum(stopViewTotal)}</span>
+          </div>
+          ${miniSplitBar([
+            { v: t.live_vehicle_view || 0, c: '#4ade80' },
+            { v: t.display_view || 0, c: '#a78bfa' },
+            { v: stopViewTotal, c: '#f3537d' }
+          ])}
+        </article>
+
+        <article class="stats-kpi-card" role="button" tabindex="0" data-jump="panel-chart-favs" aria-label="Voir le graphe Ajouts Favoris">
+          <div class="stats-kpi-top">
+            <span class="stats-kpi-label">Ajouts Favoris</span>
+            <span class="stats-kpi-icon" style="color:#ffd166">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            </span>
+          </div>
+          <div class="stats-kpi-value">${fmtNum(favTotal)}</div>
+          <div class="stats-kpi-sub">
+            <span><i class="stats-swatch" style="background:#f3537d;color:#f3537d"></i>Tisséo ${fmtNum(t.favorite_add_tisseo)}</span>
+            <span><i class="stats-swatch" style="background:#ffd166;color:#ffd166"></i>TER ${fmtNum(t.favorite_add_station)}</span>
+            <span><i class="stats-swatch" style="background:#38bdf8;color:#38bdf8"></i>liO ${fmtNum(t.favorite_add_lio)}</span>
+          </div>
+          ${miniSplitBar([
+            { v: t.favorite_add_tisseo || 0, c: '#f3537d' },
+            { v: t.favorite_add_station || 0, c: '#ffd166' },
+            { v: t.favorite_add_lio || 0, c: '#38bdf8' }
+          ])}
+        </article>
+
+        <article class="stats-kpi-card" role="button" tabindex="0" data-jump="panel-chart-alerts" aria-label="Voir le graphe Alertes">
+          <div class="stats-kpi-top">
+            <span class="stats-kpi-label">Alertes</span>
+            <span class="stats-kpi-icon" style="color:#fb7185">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+            </span>
+          </div>
+          <div class="stats-kpi-value">${fmtNum(t.alert_created)}</div>
+          <div class="stats-kpi-sub">
+            <span><i class="stats-swatch" style="background:#fb7185;color:#fb7185"></i>Créées ${fmtNum(t.alert_created)}</span>
+            <span><i class="stats-swatch" style="background:#38bdf8;color:#38bdf8"></i>Vues ${fmtNum(t.alert_view)}</span>
+          </div>
+          ${miniSplitBar([
+            { v: t.alert_created || 0, c: '#fb7185' },
+            { v: t.alert_view || 0, c: '#38bdf8' }
+          ])}
+        </article>
+      `;
+      document.querySelectorAll('#kpis .stats-kpi-card[data-jump]').forEach((card) => {
+        const go = () => jumpToChart(card.dataset.jump);
+        card.addEventListener('click', go);
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            go();
+          }
+        });
+      });
+    }
+
+    function syncChart(cfg) {
+      const banner = document.getElementById(cfg.inspectId);
+      const leg = document.getElementById(cfg.legendId);
+      const idx = state.selectedIdx[cfg.id];
+      const hasSel = idx !== null && idx !== undefined && state.filledSeries[idx];
+      const src = hasSel ? state.filledSeries[idx] : state.windowTotals;
+      if (leg) {
+        leg.querySelectorAll('.stats-legend-btn').forEach((b) => {
+          const c = b.querySelector('.stats-legend-count');
+          if (c) c.textContent = fmtNum(src[b.dataset.key] || 0);
+        });
+      }
+      if (!banner) return;
+      banner.classList.toggle('is-active', Boolean(hasSel));
+      const details = cfg.keys.map((k, i) => state.mutedKeys[k] ? '' :
+        `<span class="stats-inspect-item"><i class="stats-swatch" style="background:${cfg.colors[i]};color:${cfg.colors[i]}"></i>${cfg.labels[i]} : <strong>${fmtNum(src[k] || 0)}</strong></span>`
+      ).filter(Boolean).join('') || '<span>(séries masquées)</span>';
+      const title = hasSel ? src._fullLabel : `Total (${(WINDOW_LABELS[state.gran] || '').split(' (')[0]})`;
+      banner.innerHTML = `<span class="stats-inspect-time">${title}</span> ${details}`;
+    }
+
+    function renderChart(cfg) {
+      const svg = document.getElementById(cfg.svgId);
+      const leg = document.getElementById(cfg.legendId);
+      const series = state.filledSeries;
+      const totals = state.windowTotals || {};
+
+      /* Légende interactive avec compteurs totaux */
+      leg.innerHTML = cfg.keys.map((k, i) => {
+        const muted = Boolean(state.mutedKeys[k]);
+        return `<button type="button" class="stats-legend-btn${muted ? ' is-muted' : ''}" data-key="${k}" aria-pressed="${!muted}">
+          <i class="stats-swatch" style="background:${cfg.colors[i]};color:${cfg.colors[i]}"></i>
+          <span>${cfg.labels[i]}</span>
+          <span class="stats-legend-count">${fmtNum(totals[k] || 0)}</span>
+        </button>`;
+      }).join('');
+
+      leg.querySelectorAll('.stats-legend-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.mutedKeys[btn.dataset.key] = !state.mutedKeys[btn.dataset.key];
+          renderChart(cfg);
+        });
+      });
+
+      const activeIndices = cfg.keys
+        .map((k, idx) => (state.mutedKeys[k] ? -1 : idx))
+        .filter((idx) => idx !== -1);
+
+      const W = cfg.viewW;
+      const H = 212;
+      const padL = 62;
+      const padR = 16;
+      const padT = 8;
+      const padB = 38;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const bucketVals = series.map((pt) => {
+        if (!activeIndices.length) return 0;
+        return activeIndices.reduce((acc, idx) => acc + (pt[cfg.keys[idx]] || 0), 0);
+      });
+
+      const rawMax = Math.max(0, ...bucketVals);
+      const scaleMax = niceScaleMax(rawMax);
+
+      let out = '';
+      /* Grille horizontale 4 paliers */
+      const ticks = [0, 0.25, 0.5, 0.75, 1];
+      ticks.forEach((ratio) => {
+        const val = Math.round(scaleMax * ratio);
+        const y = padT + plotH - ratio * plotH;
+        const isBase = ratio === 0;
+        out += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="${isBase ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.07)'}" stroke-dasharray="${isBase ? 'none' : '3 4'}" />`;
+        if (ratio === 0 || ratio === 0.5 || ratio === 1) {
+          out += `<text x="${padL - 7}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#a39ebc" font-size="17" font-weight="700">${fmtNum(val)}</text>`;
+        }
+      });
+
+      const n = Math.max(1, series.length);
+      const step = plotW / n;
+      const groupW = Math.max(6, Math.min(44, step * 0.58));
+      const labelEvery = 1;
+      const selIdx = state.selectedIdx[cfg.id];
+
+      series.forEach((pt, i) => {
+        const slotX = padL + i * step;
+        const cx = slotX + step / 2;
+        const x0 = cx - groupW / 2;
+        const isSelected = selIdx === i;
+
+        out += `<g class="slot-group${isSelected ? ' is-selected' : ''}" data-idx="${i}">`;
+        out += `<rect class="slot-highlight" x="${slotX.toFixed(1)}" y="${padT}" width="${step.toFixed(1)}" height="${plotH}" rx="4" /><line class="slot-active-line" x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${(padT + plotH).toFixed(1)}" />`;
+
+        if (activeIndices.length) {
+          let yCursor = padT + plotH;
+          activeIndices.forEach((ki) => {
+            const v = pt[cfg.keys[ki]] || 0;
+            if (v <= 0) return;
+            const h = Math.max(2, (v / scaleMax) * plotH);
+            yCursor -= h;
+            out += `<rect x="${x0.toFixed(1)}" y="${yCursor.toFixed(1)}" width="${groupW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${cfg.colors[ki]}" />`;
+          });
+        }
+
+        out += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" fill="#d6d3ec" font-size="19" font-weight="800">${pt._axisLabel}</text>`;
+
+        out += `${activeIndices.some((ki) => (pt[cfg.keys[ki]] || 0) > 0) ? `<rect class="slot-hit" data-idx="${i}" x="${(x0 - 5).toFixed(1)}" y="${padT}" width="${(groupW + 10).toFixed(1)}" height="${plotH}" />` : ""}`;
+        out += `</g>`;
+      });
+
+      if (rawMax === 0) {
+        out += `<text x="${(padL + plotW / 2).toFixed(0)}" y="${(padT + plotH / 2).toFixed(0)}" text-anchor="middle" fill="#a39ebc" font-size="13" font-weight="600">Aucune activité enregistrée sur cette fenêtre</text>`;
+      }
+
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.innerHTML = out;
+
+      svg.querySelectorAll('.slot-hit').forEach((hit) => {
+        hit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(hit.dataset.idx);
+          state.selectedIdx[cfg.id] = (state.selectedIdx[cfg.id] === idx) ? null : idx;
+          svg.querySelectorAll('.slot-group').forEach((el) => {
+            el.classList.toggle('is-selected', Number(el.dataset.idx) === state.selectedIdx[cfg.id]);
+          });
+          syncChart(cfg);
+        });
+      });
+      syncChart(cfg);
+    }
+
+    function renderAll(payload) {
+      state.filledSeries = buildContinuousSeries(payload.series || [], state.gran);
+      document.getElementById('lbl-window').textContent = WINDOW_LABELS[state.gran] || payload.window || '';
+      const genDate = payload.generated_at ? new Date(payload.generated_at) : new Date();
+      document.getElementById('lbl-updated').textContent =
+        `Maj ${genDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+
+state.windowTotals = computeWindowTotals(state.filledSeries);
+      renderKpis(state.windowTotals);
+      CHARTS_CFG.forEach((cfg) => renderChart(cfg));
+    }
+
+    async function loadStats() {
+      const btn = document.getElementById('btn-refresh');
+      const errBox = document.getElementById('stats-error');
+      btn.classList.add('is-loading');
+      errBox.style.display = 'none';
+      try {
+        const r = await fetch(`/api/stats?granularity=${encodeURIComponent(state.gran)}&_=${Date.now()}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        state.data = await r.json();
+        state.selectedIdx = {};
+        renderAll(state.data);
+      } catch (err) {
+        errBox.textContent = `Impossible de charger les statistiques (${err.message || 'erreur réseau'}).`;
+        errBox.style.display = 'block';
+      } finally {
+        btn.classList.remove('is-loading');
+      }
+    }
+
+    document.querySelectorAll('.stats-gran-bar .itin-tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.stats-gran-bar .itin-tab-btn').forEach((b) => {
+          b.classList.remove('is-active');
+          b.setAttribute('aria-selected', 'false');
+        });
+        btn.classList.add('is-active');
+        btn.setAttribute('aria-selected', 'true');
+        state.gran = btn.dataset.gran;
+        loadStats();
+      });
+    });
+
+    document.getElementById('btn-refresh').addEventListener('click', loadStats);
+    loadStats();
+  
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && (e.target.closest('.slot-hit') || e.target.closest('.stats-legend-btn'))) return;
+      CHARTS_CFG.forEach((cfg) => {
+        if (state.selectedIdx[cfg.id] !== null && state.selectedIdx[cfg.id] !== undefined) {
+          state.selectedIdx[cfg.id] = null;
+          const svg = document.getElementById(cfg.svgId);
+          if (svg) svg.querySelectorAll('.slot-group.is-selected').forEach((el) => el.classList.remove('is-selected'));
+          syncChart(cfg);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
