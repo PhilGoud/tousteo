@@ -180,6 +180,43 @@ for ep in "/" "/sw.js" "/manifest.json" "/api/alerts" "/api/stops_geo" "/api/lio
   fi
 done
 
+echo -e "\n5bis) Contrôles v42 : Stats, Feedback Images (GUID v4) & Itinéraires Rue"
+if python3 -B - <<'PYCHK' 2>/dev/null
+from pathlib import Path
+
+app_txt = Path("app.py").read_text(encoding="utf-8")
+web_txt = Path("webserver.py").read_text(encoding="utf-8")
+itin_txt = Path("data/itinerary.py").read_text(encoding="utf-8")
+js_txt = Path("script.js").read_text(encoding="utf-8")
+compose_txt = Path("docker-compose.yml").read_text(encoding="utf-8")
+
+assert "resp = _SEARCH_SVC.search_response()" in app_txt and "_infer_search_stop_dimension(resp)" in app_txt
+assert "uuid.uuid4().hex" in web_txt and "_cleanup_old_suggestion_images" in web_txt
+assert "/api/feedback/image/<filename>" in web_txt
+assert "_resolve_street_candidates" in itin_txt and "radius_km: float = 0.5" in itin_txt and "max_candidates: int = 3" in itin_txt
+assert "pickItineraryStreet" in js_txt and "from_lat" in js_txt and "to_lat" in js_txt
+assert "PUBLIC_BASE_URL" in compose_txt
+PYCHK
+then
+  pass "Contrôles statiques v42 (stats, GUID v4, rue 500m/max 3, PUBLIC_BASE_URL)"
+else
+  fail "Contrôles statiques v42 en échec"
+fi
+
+stats_json="$(curl -fsS --max-time 5 "${BASE_URL%/}/api/stats?granularity=day" 2>/dev/null || echo "")"
+if [[ -n "$stats_json" ]] && grep -q '"stop_search' <<<"$stats_json"; then
+  pass "Payload /api/stats contient stop_search"
+else
+  fail "Payload /api/stats incomplet ou inaccessible"
+fi
+
+img_404_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${BASE_URL%/}/api/feedback/image/00000000000000000000000000000000.webp" || echo "000")"
+if [[ "$img_404_code" == "404" ]]; then
+  pass "Route /api/feedback/image/<guid>.webp renvoie 404 sur GUID inexistant"
+else
+  fail "Route /api/feedback/image/<guid>.webp code inattendu : $img_404_code"
+fi
+
 if [[ "$RUN_BENCH" -eq 1 ]]; then
   echo -e "\n6) Benchmark complet (--no-debug)"
   if ./benchmark.sh --no-debug --url="$BASE_URL"; then

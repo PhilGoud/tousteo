@@ -10,18 +10,34 @@
     <meta property="og:site_name" content="Toustéo">
     <meta property="og:title" content="Toustéo — Horaires en Temps Réel">
     <meta property="og:description" content="L'app open-source des transports toulousains et périphériques">
-    <meta property="og:image" content="/logo.webp?v=v1798018251">
+    <meta property="og:image" content="/logo.webp?v=v1798123136">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <!-- PWA & Icônes -->
-    <link rel="icon" href="/logo.webp?v=v1798018251">
-    <link rel="manifest" href="/manifest.json?v=v1798018251">
+    <link rel="icon" href="/logo.webp?v=v1798123136">
+    <link rel="manifest" href="/manifest.json?v=v1798123136">
     <meta name="theme-color" content="#1b1642">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="/logo.webp?v=v1798018251">
-    <link rel="stylesheet" href="/style.css?v=v1798018251">
+    <link rel="apple-touch-icon" href="/logo.webp?v=v1798123136">
+    <link rel="stylesheet" href="/style.css?v=v1798123136">
+<style id="gotify-upload-style">
+  .gotify-upload-zone{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;border:1.5px dashed rgba(255,255,255,.24);background:rgba(255,255,255,.05);transition:border-color .18s ease,background .18s ease}
+  .gotify-upload-zone:hover,.gotify-upload-zone.is-dragover{border-color:#f3537d;background:rgba(243,83,125,.12)}
+  .gotify-file-input-hidden{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+  .gotify-upload-btn{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:10px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:.86rem;font-weight:700;cursor:pointer;transition:background .18s ease,transform .12s ease}
+  .gotify-upload-btn:hover{background:rgba(243,83,125,.28);border-color:rgba(243,83,125,.65)}
+  .gotify-upload-btn:active{transform:scale(.98)}
+  .gotify-upload-meta{font-size:.8rem;color:rgba(255,255,255,.68)}
+  .gotify-preview-card{display:flex;align-items:center;gap:11px;margin-top:9px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16)}
+  .gotify-preview-thumb{width:68px;height:46px;object-fit:cover;border-radius:8px;border:1px solid rgba(255,255,255,.18);flex-shrink:0}
+  .gotify-preview-info{display:flex;flex-direction:column;min-width:0;flex:1;gap:2px}
+  .gotify-preview-name{font-size:.84rem;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gotify-preview-size{font-size:.75rem;color:rgba(255,255,255,.68)}
+  .gotify-preview-remove{padding:6px 11px;border-radius:9px;border:1px solid rgba(251,113,133,.45);background:rgba(251,113,133,.16);color:#fecdd3;font-size:.78rem;font-weight:700;cursor:pointer;flex-shrink:0}
+  .gotify-preview-remove:hover{background:rgba(251,113,133,.3)}
+</style>
 </head>
 
 <body data-page="index" data-server-updated-at="{{ server_updated_at }}" data-gotify-enabled="{{ '1' if gotify_enabled else '0' }}">
@@ -85,7 +101,7 @@
 
             <!-- Identité visuelle sur l'écran d'accueil -->
             <div id="empty-state-brand" class="empty-state-brand home-brand--banner">
-                <img src="/home-logo.webp?v=v1798018251" alt="Toustéo" class="home-logo-banner" decoding="async">
+                <img src="/home-logo.webp?v=v1798123136" alt="Toustéo" class="home-logo-banner" decoding="async">
                 <h1 class="sr-only">Toustéo</h1>
                 <p class="home-app-subtitle">Application open-source pour les transports toulousains et périphériques</p>
             </div>
@@ -297,6 +313,24 @@
 
                 <label for="gotify-contact-input" class="gotify-field-label">Contact (facultatif — non recommandé)</label>
                 <input type="text" id="gotify-contact-input" class="gotify-contact-input" maxlength="60" placeholder="Optionnel (ex: pseudo / lien) — aucune réponse garantie">
+
+                <label for="gotify-image-input" class="gotify-field-label">Capture d'écran (facultatif, max 2 Mo)</label>
+                <div class="gotify-upload-zone" id="gotify-upload-zone">
+                    <input type="file" id="gotify-image-input" class="gotify-file-input-hidden" accept="image/png,image/jpeg,image/webp">
+                    <label for="gotify-image-input" class="gotify-upload-btn" id="gotify-upload-label">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                        <span id="gotify-upload-text">Choisir une capture</span>
+                    </label>
+                    <span class="gotify-upload-meta" id="gotify-upload-meta">PNG, JPG ou WebP</span>
+                </div>
+                <div id="gotify-image-preview-wrap" class="gotify-preview-card" style="display:none;">
+                    <img id="gotify-image-preview" class="gotify-preview-thumb" alt="Aperçu de la capture">
+                    <div class="gotify-preview-info">
+                        <span class="gotify-preview-name" id="gotify-preview-name">capture.webp</span>
+                        <span class="gotify-preview-size" id="gotify-preview-size"></span>
+                    </div>
+                    <button type="button" class="gotify-preview-remove" onclick="clearGotifyImageSelection()" aria-label="Retirer l'image">Retirer</button>
+                </div>
 
                 <div id="gotify-status-msg" class="gotify-status-msg" aria-live="polite"></div>
 
@@ -520,7 +554,7 @@
         </div>
     </div>
 
-    <script src="/script.js?v=v1798018251"></script>
+    <script src="/script.js?v=v1798123136"></script>
 </body>
 
 </html>

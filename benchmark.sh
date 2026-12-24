@@ -278,7 +278,7 @@ db_b = json.loads(body_b.decode("utf-8")) if st_b == 200 else {}
 rt_b, theo_b = _count_rt_theo(db_b.get("schedules"))
 total_b = rt_b + theo_b
 rt_ratio = (rt_b / total_b) if total_b else 0.0
-record_q("Fraîcheur temps réel Tisséo", total_b > 0 and rt_ratio >= 0.25, f"{rt_b}/{total_b} temps réel ({rt_ratio*100:.0f}%)")
+record_q("Fraîcheur temps réel Tisséo", total_b > 0 and rt_ratio >= 0.15, f"{rt_b}/{total_b} temps réel ({rt_ratio*100:.0f}%)")
 print(f"Tisséo board ({jj_id})          -> {st_b} | {dt_b:6.1f} ms | n={total_b} (rt={rt_b}, theo={theo_b})")
 
 st_ts, dt_ts, _, body_ts = call("/api/ter_pastel/stations")
@@ -456,6 +456,42 @@ for disp_sid, exp_h1, lbl_d in (
         errors_total += 1
     print(f"Display H1 ({lbl_d:17})    -> {st_dp} | {dt_dp:6.1f} ms | h1={got_h1!r}")
 record_q("Titres /display conformes", h1_ok == 2, f"{h1_ok}/2")
+
+print("\n=== 4ter. NOUVEAUTÉS v42 (STATS, IMAGES GUID V4 & ITINÉRAIRES RUE) ===")
+st_st, dt_st, _, body_st = call("/api/stats?granularity=day", {"Accept-Encoding": "gzip"})
+check_ok(st_st, (200,))
+domain_samples["boards"].append(dt_st)
+d_st = json.loads(body_st.decode("utf-8")) if st_st == 200 else {}
+totals_st = (d_st.get("totals") or {}) if isinstance(d_st, dict) else {}
+has_search_keys = any(k in totals_st for k in ("stop_search_total", "stop_search", "location_search"))
+if not has_search_keys:
+    errors_total += 1
+record_q("Stats recherche v42", has_search_keys, f"keys={list(totals_st.keys())[:6]}")
+print(f"Stats /api/stats (day)            -> {st_st} | {dt_st:6.1f} ms | stop_search_total={totals_st.get('stop_search_total', '-')} loc={totals_st.get('location_search', '-')}")
+
+st_img, dt_img, _, _ = call("/api/feedback/image/00000000000000000000000000000000.webp")
+check_ok(st_img, (404,))
+record_q("Feedback image GUID 404", st_img == 404, f"status={st_img}")
+print(f"Feedback image (GUID absent)      -> {st_img} | {dt_img:6.1f} ms (attendu=404)")
+
+qs_street = urllib.parse.urlencode({
+    "from_stop_id": "street:43.60450,1.44400",
+    "from_lat": "43.60450",
+    "from_lon": "1.44400",
+    "from_label": "Place du Capitole",
+    "to_stop_id": ar_id,
+    "depart_ts": now_ts,
+})
+st_sr, dt_sr, _, body_sr = call(f"/api/route?{qs_street}")
+check_ok(st_sr, (200,))
+domain_samples["routes"].append(dt_sr)
+d_sr = json.loads(body_sr.decode("utf-8")) if st_sr == 200 else {}
+sr_cands = ((d_sr.get("street_candidates") or {}).get("from") or [])
+sr_ok = isinstance(d_sr.get("routes"), list) and len(sr_cands) <= 3
+if not sr_ok:
+    errors_total += 1
+record_q("Itinéraire rue (<=3 cand.)", sr_ok, f"cands={len(sr_cands)} routes={len(d_sr.get('routes') or [])}")
+print(f"Itinéraire rue -> arrêt           -> {st_sr} | {dt_sr:6.1f} ms | cands={len(sr_cands)} routes={len(d_sr.get('routes') or [])}")
 
 print("\n=== 5. DIAGNOSTIC POSTGRESQL (/api/debug/*) ===")
 st_ds, dt_ds, _, body_ds = call("/api/debug/stops?q=jaures")

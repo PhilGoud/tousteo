@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import gzip
+import io
 import hashlib
 import json
 import os
 import pathlib
 import re
+import uuid
 import time
 import urllib.parse
 import urllib.request
@@ -211,23 +213,111 @@ class WebServer:
                 return resp
         return ("Not found", 404)
 
+    def _cleanup_old_suggestion_images(self, max_age_sec: int = 7 * 86400, interval_sec: int = 7 * 86400) -> None:
+        try:
+            img_dir = self._suggestions_img_dir()
+            stamp = img_dir / ".last_weekly_cleanup"
+            now = time.time()
+            try:
+                if stamp.is_file() and (now - stamp.stat().st_mtime) < interval_sec:
+                    return
+            except OSError:
+                pass
+            cutoff = now - max_age_sec
+            for f in img_dir.iterdir():
+                if f.name.startswith("."):
+                    continue
+                if f.is_file() and f.stat().st_mtime < cutoff:
+                    f.unlink(missing_ok=True)
+            stamp.write_text(str(int(now)), encoding="utf-8")
+        except Exception:
+            pass
+
+    def _suggestions_img_dir(self) -> pathlib.Path:
+        tmp_dir = pathlib.Path(os.environ.get("TMP_DIR", "/app/tmp"))
+        img_dir = tmp_dir / "suggestions_img"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        return img_dir
+
+    def _save_suggestion_image(self, file_storage) -> str | None:
+        if not file_storage:
+            return None
+        raw = file_storage.read(5 * 1024 * 1024 + 1)
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise ValueError("Image trop lourde (max 5 Mo)")
+        try:
+            from PIL import Image
+            with Image.open(io.BytesIO(raw)) as im:
+                im = im.convert("RGB")
+                im.thumbnail((1280, 1280))
+                guid = uuid.uuid4().hex
+                fname = f"{guid}.webp"
+                out_path = self._suggestions_img_dir() / fname
+                im.save(out_path, format="WEBP", quality=82, method=4)
+                return fname
+        except ValueError:
+            raise
+        except Exception:
+            raise ValueError("Format d'image non supporté")
+
+    def serve_suggestion_image(self, filename: str):
+        safe = pathlib.Path(filename or "").name
+        if not re.fullmatch(r"[0-9a-f]{32}\.webp", safe):
+            return ("Not Found", 404)
+        target = self._suggestions_img_dir() / safe
+        if not target.is_file():
+            return ("Not Found", 404)
+        resp = send_file(str(target), mimetype="image/webp", conditional=True)
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Cache-Control"] = "private, max-age=86400"
+        return resp
+
     def feedback_response(self):
         gotify_url = (os.environ.get("GOTIFY_URL") or "").strip().rstrip("/")
         gotify_token = (os.environ.get("GOTIFY_TOKEN") or "").strip()
         if not gotify_url or not gotify_token:
             return jsonify({"ok": False, "error": "Gotify non configuré"}), 503
-        data = request.get_json(silent=True) or {}
-        message_text = (data.get("message") or "").strip()
-        contact_text = (data.get("contact") or "").strip()
+
+        self._cleanup_old_suggestion_images()
+        image_fname = None
+
+        if request.content_type and "multipart/form-data" in request.content_type.lower():
+            message_text = (request.form.get("message") or request.values.get("message") or "").strip()
+            contact_text = (request.form.get("contact") or request.values.get("contact") or "").strip()
+            img_file = request.files.get("image")
+            if img_file and (img_file.filename or img_file.mimetype):
+                try:
+                    image_fname = self._save_suggestion_image(img_file)
+                except ValueError as ve:
+                    return jsonify({"ok": False, "error": str(ve)}), 400
+        else:
+            data = request.get_json(silent=True) or {}
+            message_text = (data.get("message") or "").strip()
+            contact_text = (data.get("contact") or "").strip()
+
         if not message_text:
             return jsonify({"ok": False, "error": "Message vide"}), 400
+
         body = message_text[:2000]
         if contact_text:
             body += f"\n\n--- Contact facultatif ---\n{contact_text[:300]}"
+
+        payload_gotify = {
+            "title": "Toustéo — Suggestion / Retour",
+            "message": body,
+            "priority": 4,
+        }
+        if image_fname:
+            base_pub = (os.environ.get("PUBLIC_BASE_URL") or request.host_url).strip().rstrip("/")
+            img_url = f"{base_pub}/api/feedback/image/{image_fname}"
+            body += f"\n\n![Capture]({img_url})\n[Ouvrir l'image]({img_url})"
+            payload_gotify["message"] = body
+            payload_gotify["extras"] = {"client::display": {"contentType": "text/markdown"}}
+
         try:
             req = urllib.request.Request(
                 f"{gotify_url}/message?token={urllib.parse.quote(gotify_token)}",
-                data=json.dumps({"title": "Toustéo — Suggestion / Retour", "message": body, "priority": 4}).encode("utf-8"),
+                data=json.dumps(payload_gotify).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
@@ -283,4 +373,5 @@ class WebServer:
         self.app.add_url_rule("/logo.png", "serve_logo_png", self.serve_logo_png)
         self.app.add_url_rule("/logo.webp", "serve_logo_webp", self.serve_logo_webp)
         self.app.add_url_rule("/api/feedback", "api_feedback", self.feedback_response, methods=["POST"])
+        self.app.add_url_rule("/api/feedback/image/<filename>", "api_feedback_image", self.serve_suggestion_image)
         self.app.after_request(self.gzip_after_request)

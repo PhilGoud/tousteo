@@ -3325,6 +3325,91 @@ window.closeGotifyModal = function() {
     animateCloseModal(modal);
 };
 
+let _gotifyCompressedBlob = null;
+
+window.clearGotifyImageSelection = function() {
+    _gotifyCompressedBlob = null;
+    const inp = document.getElementById('gotify-image-input');
+    const wrap = document.getElementById('gotify-image-preview-wrap');
+    const img = document.getElementById('gotify-image-preview');
+    const nameEl = document.getElementById('gotify-preview-name');
+    const sizeEl = document.getElementById('gotify-preview-size');
+    const metaEl = document.getElementById('gotify-upload-meta');
+    if (inp) inp.value = '';
+    if (img) img.removeAttribute('src');
+    if (nameEl) nameEl.textContent = 'capture.webp';
+    if (sizeEl) sizeEl.textContent = '';
+    if (metaEl) metaEl.textContent = 'PNG, JPG ou WebP';
+    if (wrap) wrap.style.display = 'none';
+};
+
+async function _compressSuggestionImage(file) {
+    if (!file) return null;
+    if (file.size > 5 * 1024 * 1024) throw new Error('Image trop lourde (max 5 Mo).');
+    const bmp = await createImageBitmap(file);
+    const maxSide = 1280;
+    const scale = Math.min(1, maxSide / Math.max(bmp.width || 1, bmp.height || 1));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bmp, 0, 0, w, h);
+    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+}
+
+async function _handleGotifyFileSelection(file) {
+    const statusEl = document.getElementById('gotify-status-msg');
+    if (!file) { window.clearGotifyImageSelection(); return; }
+    try {
+        _gotifyCompressedBlob = await _compressSuggestionImage(file);
+        const wrap = document.getElementById('gotify-image-preview-wrap');
+        const img = document.getElementById('gotify-image-preview');
+        const nameEl = document.getElementById('gotify-preview-name');
+        const sizeEl = document.getElementById('gotify-preview-size');
+        const metaEl = document.getElementById('gotify-upload-meta');
+        if (img && _gotifyCompressedBlob) {
+            img.src = URL.createObjectURL(_gotifyCompressedBlob);
+            const kb = Math.max(1, Math.round(_gotifyCompressedBlob.size / 1024));
+            const baseName = String(file.name || 'capture').replace(/\.[^.]+$/, '') + '.webp';
+            if (nameEl) nameEl.textContent = baseName;
+            if (sizeEl) sizeEl.textContent = `WebP compressé • ${kb} Ko`;
+            if (metaEl) metaEl.textContent = 'Prête pour l’envoi';
+            if (wrap) wrap.style.display = 'flex';
+        }
+    } catch (err) {
+        window.clearGotifyImageSelection();
+        if (statusEl) { statusEl.textContent = err.message || 'Image invalide.'; statusEl.className = 'gotify-status-msg is-error'; }
+    }
+}
+
+document.addEventListener('change', async (ev) => {
+    if (!ev.target || ev.target.id !== 'gotify-image-input') return;
+    await _handleGotifyFileSelection(ev.target.files && ev.target.files[0]);
+});
+
+['dragenter', 'dragover'].forEach((evName) => {
+    document.addEventListener(evName, (ev) => {
+        const zone = ev.target && ev.target.closest ? ev.target.closest('#gotify-upload-zone') : null;
+        if (!zone) return;
+        ev.preventDefault();
+        zone.classList.add('is-dragover');
+    });
+});
+['dragleave', 'drop'].forEach((evName) => {
+    document.addEventListener(evName, (ev) => {
+        const zone = ev.target && ev.target.closest ? ev.target.closest('#gotify-upload-zone') : null;
+        if (!zone) return;
+        ev.preventDefault();
+        zone.classList.remove('is-dragover');
+        if (evName === 'drop') {
+            const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+            if (f) _handleGotifyFileSelection(f);
+        }
+    });
+});
+
 window.submitGotifyFeedback = async function(event) {
     if (event) event.preventDefault();
     if (!isGotifyConfigured()) return;
@@ -3345,16 +3430,27 @@ window.submitGotifyFeedback = async function(event) {
     }
 
     try {
-        const res = await fetch('/api/feedback', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message, contact })
-        });
+        let fetchOpts;
+        if (_gotifyCompressedBlob && _gotifyCompressedBlob.size > 0) {
+            const fd = new FormData();
+            fd.append('message', String(message));
+            fd.append('contact', String(contact));
+            fd.append('image', _gotifyCompressedBlob, 'capture.webp');
+            fetchOpts = { method: 'POST', body: fd };
+        } else {
+            fetchOpts = {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message, contact })
+            };
+        }
+        const res = await fetch('/api/feedback', fetchOpts);
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok) {
             if (typeof window.__tousteoNotifyFeedbackSent === 'function') window.__tousteoNotifyFeedbackSent();
             if (msgEl) msgEl.value = '';
             if (contactEl) contactEl.value = '';
+            window.clearGotifyImageSelection();
             if (statusEl) {
                 statusEl.textContent = 'Message envoyé (aucune info perso enregistrée).';
                 statusEl.className = 'gotify-status-msg is-ok';
@@ -5168,6 +5264,32 @@ function setItineraryMode(mode) {
   }
 }
 
+function pickItineraryStreet(kind, streetItem) {
+  const inp = document.getElementById(kind === "from" ? "itin-from-input" : "itin-to-input");
+  const title = String((streetItem && (streetItem.street_name || streetItem.label)) || "Rue").trim();
+  const lat = Number(streetItem && streetItem.lat);
+  const lon = Number(streetItem && streetItem.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  const entry = {
+    id: `street:${lat.toFixed(5)},${lon.toFixed(5)}`,
+    stop_id: `street:${lat.toFixed(5)},${lon.toFixed(5)}`,
+    name: title,
+    stop_name: title,
+    kind: "street",
+    lat,
+    lon,
+    commune: [streetItem.postcode, streetItem.commune].filter(Boolean).join(" "),
+    routes: [],
+  };
+  if (kind === "from") itinSelectedFrom = entry;
+  else itinSelectedTo = entry;
+  itinLastRawOptions = null;
+  if (inp) inp.value = title;
+  _syncItinSelectionCards();
+  _syncItinInputButtons(kind);
+  _hideItinSuggestions(null);
+}
+
 function pickItineraryStop(kind, stopId, stopName, stopKind = "", isPastelPlus = null, routes = null, commune = "") {
   const inp = document.getElementById(kind === "from" ? "itin-from-input" : "itin-to-input");
   const sidStr = String(stopId || "");
@@ -5763,7 +5885,24 @@ async function runItinerarySearch(ev) {
   out.innerHTML = typeof renderSkeleton === "function" ? renderSkeleton(3) : `<div class="itin-empty-hint">Calcul des itinéraires...</div>`;
   try {
     const endpoint = itinNetworkMode === "lio" ? "/api/route_lio" : (itinNetworkMode === "pastel_plus" ? "/api/route_pastel" : "/api/route");
-    const url = `${endpoint}?from_stop_id=${encodeURIComponent(fromId)}&to_stop_id=${encodeURIComponent(toId)}&depart_ts=${departTs}`;
+    const qParams = new URLSearchParams({ depart_ts: String(departTs) });
+    if (itinSelectedFrom && itinSelectedFrom.kind === "street" && Number.isFinite(itinSelectedFrom.lat) && Number.isFinite(itinSelectedFrom.lon)) {
+      qParams.set("from_stop_id", fromId);
+      qParams.set("from_lat", String(itinSelectedFrom.lat));
+      qParams.set("from_lon", String(itinSelectedFrom.lon));
+      qParams.set("from_label", itinSelectedFrom.name || "Rue de départ");
+    } else {
+      qParams.set("from_stop_id", fromId);
+    }
+    if (itinSelectedTo && itinSelectedTo.kind === "street" && Number.isFinite(itinSelectedTo.lat) && Number.isFinite(itinSelectedTo.lon)) {
+      qParams.set("to_stop_id", toId);
+      qParams.set("to_lat", String(itinSelectedTo.lat));
+      qParams.set("to_lon", String(itinSelectedTo.lon));
+      qParams.set("to_label", itinSelectedTo.name || "Rue d'arrivée");
+    } else {
+      qParams.set("to_stop_id", toId);
+    }
+    const url = `${endpoint}?${qParams.toString()}`;
     const res = await fetch(url);
     if (typeof syncServerUpdatedAt === "function") syncServerUpdatedAt(res);
     const data = await res.json();

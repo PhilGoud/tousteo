@@ -58,6 +58,7 @@ services:
       - SCHEDULES_LIMIT=150
       - GOTIFY_URL=${GOTIFY_URL}
       - GOTIFY_TOKEN=${GOTIFY_TOKEN}
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL}
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/alerts', timeout=5).read()"]
       interval: 20s

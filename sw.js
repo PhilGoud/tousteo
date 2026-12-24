@@ -1,5 +1,5 @@
 // lowNetworkTimeout : bascule vite sur le cache en cas de réseau lent ou instable
-const SW_VER = 'v1798018251';
+const SW_VER = 'v1798123136';
 const CACHE_NAME = `tousteo-${SW_VER}`;
 
 const ASSETS = [

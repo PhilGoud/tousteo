@@ -1109,8 +1109,9 @@ def _infer_search_stop_dimension(resp_obj=None) -> str:
 
 @app.route("/api/search")
 def api_search():
-    _safe_track("stop_search", _infer_search_stop_dimension(resp if "resp" in locals() else None))
-    return _SEARCH_SVC.search_response()
+    resp = _SEARCH_SVC.search_response()
+    _safe_track("stop_search", _infer_search_stop_dimension(resp))
+    return resp
 
 @app.route("/api/search_stops")
 def api_search_stops():
