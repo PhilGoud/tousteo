@@ -5264,6 +5264,20 @@ function setItineraryMode(mode) {
   }
 }
 
+const WALK_LEG_SVG = '<svg class="itin-walk-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.5" r="1.8" fill="currentColor" stroke="none"/><path d="M10.5 21l1.8-6.2-2.3-2 1.4-4.3 3.4 1.3 1.7 3.1"/><path d="M7.5 13.5l3.9-1.8"/><path d="M15.5 21l-1.5-5.2"/></svg>';
+const STREET_PIN_SOLID_SVG = '<svg class="itin-street-pin-solid" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>';
+
+function _renderItinLegBadgeHtml(leg) {
+  const isWalk = !!(leg && (leg.mode === "walk" || leg.source === "walk" || String(leg.route_name || "").trim().toLowerCase() === "marche"));
+  if (isWalk) {
+    return `<span class="itin-leg-badge is-walk" title="Marche">${WALK_LEG_SVG}</span>`;
+  }
+  const rName = escapeHtml(String((leg && (leg.route_name || leg.route_id)) || ""));
+  const bg = String((leg && leg.route_color) || "475569").replace(/[^0-9a-fA-F]/g, "") || "475569";
+  const fg = String((leg && leg.route_text_color) || "ffffff").replace(/[^0-9a-fA-F]/g, "") || "ffffff";
+  return `<span class="itin-leg-badge" style="background:#${bg};color:#${fg}">${rName}</span>`;
+}
+
 function pickItineraryStreet(kind, streetItem) {
   const inp = document.getElementById(kind === "from" ? "itin-from-input" : "itin-to-input");
   const title = String((streetItem && (streetItem.street_name || streetItem.label)) || "Rue").trim();
@@ -5364,19 +5378,14 @@ function _fillStopListElement(listEl, kind, items, fallbackCommune = "", isFavLi
       `;
       li.onclick = () => {
         _hideItinSuggestions(null);
-        const target = kind === "to" ? "itin-to" : "itin-from";
         const lat = Number(s.lat);
         const lon = Number(s.lon);
-        if (typeof window.openNearbyModalForCoords === "function" && Number.isFinite(lat) && Number.isFinite(lon)) {
-          window.openNearbyModalForCoords(lat, lon, title, target);
-          const m = document.getElementById("nearby-modal");
-          if (m) {
-            m.style.zIndex = "2400";
-            m.classList.remove("is-closing");
-            delete m.dataset.closing;
-            m.style.display = "block";
-          }
-        } else if (typeof window.openNearbyModal === "function") {
+        if (Number.isFinite(lat) && Number.isFinite(lon) && typeof pickItineraryStreet === "function") {
+          pickItineraryStreet(kind, { ...s, street_name: title, label: title, lat, lon });
+          return;
+        }
+        const target = kind === "to" ? "itin-to" : "itin-from";
+        if (typeof window.openNearbyModal === "function") {
           window.openNearbyModal(target);
         }
       };
@@ -7695,3 +7704,47 @@ document.addEventListener('click', function(ev) {
     window._tousteoTrackEvent('alert_view');
   }
 }, { passive: true });
+
+
+(function _enhanceItinStreetAndWalkVisuals() {
+  if (window.__tousteoItinWalkPinHooked) return;
+  window.__tousteoItinWalkPinHooked = true;
+  const applyVisuals = (root) => {
+    const scope = root || document;
+    scope.querySelectorAll(".itin-leg-badge, .route-leg-badge, [class*='leg'] .badge, [class*='walk']").forEach((el) => {
+      if (el.dataset.walkIconDone) return;
+      const txt = (el.textContent || "").trim();
+      if (/^marche$/i.test(txt)) {
+        el.dataset.walkIconDone = "1";
+        el.classList.add("is-walk-icon");
+        el.setAttribute("aria-label", "Marche");
+        el.innerHTML = WALK_LEG_SVG;
+      }
+    });
+    scope.querySelectorAll("[data-stop-id^='street:'], .itin-stop-row, .route-stop-row").forEach((row) => {
+      const sid = row.getAttribute("data-stop-id") || "";
+      const txt = (row.textContent || "");
+      const isStreet = sid.startsWith("street:") || /\b(rue|avenue|boulevard|place|impasse|all[ée]e|chemin|cours|quai)\b/i.test(txt.split("\n")[0] || "");
+      if (!isStreet) return;
+      const dot = row.querySelector(".itin-dot, .stop-dot, .timeline-dot, .node-dot, [class*='dot']");
+      if (dot && !dot.dataset.streetPinDone) {
+        dot.dataset.streetPinDone = "1";
+        dot.classList.add("is-street-pin");
+        dot.innerHTML = STREET_PIN_SOLID_SVG;
+      }
+    });
+  };
+  const obs = new MutationObserver((muts) => {
+    for (const m of muts) {
+      for (const n of m.addedNodes) {
+        if (n && n.nodeType === 1) applyVisuals(n);
+      }
+    }
+  });
+  const start = () => {
+    applyVisuals(document);
+    obs.observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+  else start();
+})();

@@ -5492,3 +5492,42 @@ body {
 .crowd-alert-dot.is-active {
   display: block;
 }
+
+
+/* v42: icône marche & pin plein rue dans la timeline d'itinéraire */
+.itin-leg-badge.is-walk,
+.itin-leg-badge.is-walk-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  background: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+}
+.itin-walk-icon {
+  width: 15px;
+  height: 15px;
+  display: block;
+  flex: 0 0 auto;
+}
+.itin-dot.is-street-pin,
+.stop-dot.is-street-pin,
+.timeline-dot.is-street-pin,
+.node-dot.is-street-pin,
+[class*='dot'].is-street-pin {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  width: auto !important;
+  height: auto !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f43f5e;
+}
+.itin-street-pin-solid {
+  width: 16px;
+  height: 16px;
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(244, 63, 94, 0.45));
+}

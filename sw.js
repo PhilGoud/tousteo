@@ -1,5 +1,5 @@
 // lowNetworkTimeout : bascule vite sur le cache en cas de réseau lent ou instable
-const SW_VER = 'v1798123136';
+const SW_VER = 'v1798124249';
 const CACHE_NAME = `tousteo-${SW_VER}`;
 
 const ASSETS = [
@@ -52,4 +52,19 @@ self.addEventListener('fetch', (event) => {
         fetchWithTimeout(event.request, event.request.mode === 'navigate' ? 3500 : 5000)
             .catch(() => caches.match(event.request, { ignoreSearch: true }))
     );
+});
+
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (!req || req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.pathname.startsWith("/api/")) {
+    event.respondWith(
+      fetch(req).catch(() => new Response(JSON.stringify({ error: "Réseau indisponible", routes: [] }), {
+        status: 503,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      }))
+    );
+  }
 });
